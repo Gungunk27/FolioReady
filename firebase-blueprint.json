@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with basic authentication and metadata",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email"]
+    },
+    "SavedResume": {
+      "title": "SavedResume",
+      "description": "Saved candidate profile, resume data, and selected template",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "templateId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 128 },
+        "headline": { "type": "string", "maxLength": 256 },
+        "email": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "location": { "type": "string", "maxLength": 128 },
+        "github": { "type": "string", "maxLength": 256 },
+        "linkedin": { "type": "string", "maxLength": 256 },
+        "portfolioUrl": { "type": "string", "maxLength": 256 },
+        "summary": { "type": "string", "maxLength": 2048 },
+        "skills": { "type": "object" },
+        "experience": { "type": "array" },
+        "education": { "type": "array" },
+        "projects": { "type": "array" },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "fullName"]
+    },
+    "MockInterviewSession": {
+      "title": "MockInterviewSession",
+      "description": "Logged interview practice session and score",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "difficulty": { "type": "string", "maxLength": 64 },
+        "questionCount": { "type": "number" },
+        "averageScore": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "role"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "User daily streak, XP, and joined communities tracker",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "streakCount": { "type": "number" },
+        "totalXp": { "type": "number" },
+        "lastCompletedDate": { "type": "string", "maxLength": 64 },
+        "completedChallenges": { "type": "array" },
+        "joinedCommunities": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Discussion post in a career community channel",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 128 },
+        "authorPhoto": { "type": "string", "maxLength": 512 },
+        "title": { "type": "string", "maxLength": 256 },
+        "content": { "type": "string", "maxLength": 4096 },
+        "categoryTag": { "type": "string", "maxLength": 64 },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["channelId", "userId", "content"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Stores user account metadata"
+    },
+    "/users/{userId}/resumes/{resumeId}": {
+      "schema": { "$ref": "#/entities/SavedResume" },
+      "description": "Stores custom drafted and exported resumes per user"
+    },
+    "/users/{userId}/interviews/{interviewId}": {
+      "schema": { "$ref": "#/entities/MockInterviewSession" },
+      "description": "Stores historical mock interview sessions per user"
+    },
+    "/users/{userId}/progress/current": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Stores user streak and challenge achievements"
+    },
+    "/channels/{channelId}/posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community channel discussion posts"
+    }
+  }
+}

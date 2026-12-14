@@ -1,0 +1,7 @@
+{
+  "name": "FolioReady - AI Portfolio Builder, ATS Optimizer & Job Prep Studio",
+  "description": "Drop your resume and target roles to generate an instant developer portfolio, calculate real-time ATS scores, get LinkedIn reviews, and prep for interviews with interactive AI mock sessions and question banks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+

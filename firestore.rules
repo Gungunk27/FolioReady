@@ -1,0 +1,90 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() <= 128 && data.uid == request.auth.uid &&
+             data.email is string && data.email.size() <= 256;
+    }
+
+    function isValidSavedResume(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 128;
+    }
+
+    function isValidMockInterview(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.role is string && data.role.size() <= 128;
+    }
+
+    function isValidUserProgress(data) {
+      return data.userId is string && data.userId == request.auth.uid;
+    }
+
+    function isValidPost(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 4096;
+    }
+
+    // User Profile Document
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create, update: if isOwner(userId) && isValidId(userId) && isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User Saved Resumes
+      match /resumes/{resumeId} {
+        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(resumeId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(resumeId) &&
+                                 isValidSavedResume(request.resource.data);
+      }
+
+      // User Mock Interview History
+      match /interviews/{interviewId} {
+        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(interviewId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(interviewId) &&
+                                 isValidMockInterview(request.resource.data);
+      }
+
+      // User Streak & Challenge Progress
+      match /progress/{progressId} {
+        allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(progressId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(progressId) &&
+                                 isValidUserProgress(request.resource.data);
+      }
+    }
+
+    // Community Channels & Posts
+    match /channels/{channelId}/posts/{postId} {
+      allow read: if isSignedIn() && isValidId(channelId) && isValidId(postId);
+      allow list: if isSignedIn() && isValidId(channelId);
+      allow create: if isSignedIn() && isValidId(channelId) && isValidId(postId) &&
+                       isValidPost(request.resource.data);
+      allow update, delete: if isSignedIn() && isValidId(channelId) && isValidId(postId) &&
+                               resource.data.userId == request.auth.uid;
+    }
+  }
+}
