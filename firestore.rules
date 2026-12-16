@@ -2,19 +2,31 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // Global Safety Net: Default-deny catch-all
     match /{document=**} {
       allow read, write: if false;
     }
 
     // Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
 
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+      return isVerifiedUser() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
@@ -22,69 +34,155 @@ service cloud.firestore {
     }
 
     function isValidUserProfile(data) {
-      return data.uid is string && data.uid.size() <= 128 && data.uid == request.auth.uid &&
-             data.email is string && data.email.size() <= 256;
+      return data.keys().hasAll(['uid', 'email']) &&
+             data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+             data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == request.auth.uid &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 256 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 128)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidUserWorkspace(data) {
+      return data.keys().hasAll(['userId', 'resumeText']) &&
+             data.keys().hasOnly(['userId', 'resumeText', 'targetRoles', 'projectLinks', 'parsedProfile', 'atsAnalysis', 'linkedinReview', 'careerPathReport', 'updatedAt']) &&
+             data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid &&
+             data.resumeText is string && data.resumeText.size() <= 50000 &&
+             (!('targetRoles' in data) || (data.targetRoles is list && data.targetRoles.size() <= 25)) &&
+             (!('projectLinks' in data) || (data.projectLinks is list && data.projectLinks.size() <= 30)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidSavedResume(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 128;
+      return data.keys().hasAll(['userId', 'fullName']) &&
+             data.keys().hasOnly(['userId', 'templateId', 'title', 'fullName', 'headline', 'email', 'phone', 'location', 'github', 'linkedin', 'portfolioUrl', 'summary', 'skills', 'experience', 'education', 'projects', 'updatedAt', 'createdAt']) &&
+             data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid &&
+             data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 128 &&
+             (!('title' in data) || (data.title is string && data.title.size() <= 128)) &&
+             (!('templateId' in data) || (data.templateId is string && data.templateId.size() <= 64)) &&
+             (!('summary' in data) || (data.summary is string && data.summary.size() <= 4096));
     }
 
     function isValidMockInterview(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.role is string && data.role.size() <= 128;
+      return data.keys().hasAll(['userId', 'role']) &&
+             data.keys().hasOnly(['userId', 'role', 'category', 'difficulty', 'question', 'userAnswer', 'score', 'createdAt']) &&
+             data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid &&
+             data.role is string && data.role.size() > 0 && data.role.size() <= 128 &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 64)) &&
+             (!('difficulty' in data) || (data.difficulty is string && data.difficulty.size() <= 64)) &&
+             (!('question' in data) || (data.question is string && data.question.size() <= 2048)) &&
+             (!('userAnswer' in data) || (data.userAnswer is string && data.userAnswer.size() <= 8192)) &&
+             (!('score' in data) || (data.score is number && data.score >= 0 && data.score <= 10)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
     }
 
     function isValidUserProgress(data) {
-      return data.userId is string && data.userId == request.auth.uid;
+      return data.keys().hasAll(['userId']) &&
+             data.keys().hasOnly(['userId', 'streakCount', 'totalXp', 'level', 'levelTitle', 'streakStartDate', 'lastCompletedDate', 'completedChallengeIds', 'completedEntries', 'joinedCommunityIds', 'updatedAt']) &&
+             data.userId is string && data.userId.size() <= 128 && data.userId == request.auth.uid &&
+             (!('streakCount' in data) || (data.streakCount is number && data.streakCount >= 0 && data.streakCount <= 10000)) &&
+             (!('totalXp' in data) || (data.totalXp is number && data.totalXp >= 0 && data.totalXp <= 1000000)) &&
+             (!('level' in data) || (data.level is number && data.level >= 1 && data.level <= 1000)) &&
+             (!('levelTitle' in data) || (data.levelTitle is string && data.levelTitle.size() <= 64)) &&
+             (!('streakStartDate' in data) || (data.streakStartDate is string && data.streakStartDate.size() <= 32)) &&
+             (!('lastCompletedDate' in data) || (data.lastCompletedDate is string && data.lastCompletedDate.size() <= 32)) &&
+             (!('completedChallengeIds' in data) || (data.completedChallengeIds is list && data.completedChallengeIds.size() <= 500)) &&
+             (!('joinedCommunityIds' in data) || (data.joinedCommunityIds is list && data.joinedCommunityIds.size() <= 50)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
     }
 
     function isValidPost(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.content is string && data.content.size() > 0 && data.content.size() <= 4096;
+      return data.keys().hasAll(['channelId', 'userId', 'content']) &&
+             data.keys().hasOnly(['channelId', 'userId', 'authorName', 'authorPhoto', 'title', 'content', 'categoryTag', 'likesCount', 'likedBy', 'createdAt']) &&
+             data.channelId is string && data.channelId.size() > 0 && data.channelId.size() <= 64 &&
+             data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 4096 &&
+             (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 128)) &&
+             (!('authorPhoto' in data) || (data.authorPhoto is string && data.authorPhoto.size() <= 512)) &&
+             (!('title' in data) || (data.title is string && data.title.size() <= 256)) &&
+             (!('categoryTag' in data) || (data.categoryTag is string && data.categoryTag.size() <= 64)) &&
+             (!('likesCount' in data) || (data.likesCount is number && data.likesCount >= 0)) &&
+             (!('likedBy' in data) || (data.likedBy is list && data.likedBy.size() <= 1000)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isMemberOfChannel(channelId) {
+      return isVerifiedUser() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)/progress/current) &&
+             channelId in get(/databases/$(database)/documents/users/$(request.auth.uid)/progress/current).data.joinedCommunityIds;
     }
 
     // User Profile Document
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create, update: if isOwner(userId) && isValidId(userId) && isValidUserProfile(request.resource.data);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      // User Workspace State
+      match /workspace/{workspaceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(workspaceId);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(workspaceId) && isValidUserWorkspace(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(workspaceId) && isValidUserWorkspace(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['resumeText', 'targetRoles', 'projectLinks', 'parsedProfile', 'atsAnalysis', 'linkedinReview', 'careerPathReport', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(workspaceId);
+      }
 
       // User Saved Resumes
       match /resumes/{resumeId} {
         allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(resumeId);
-        allow list: if isOwner(userId) && isValidId(userId);
-        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(resumeId) &&
-                                 isValidSavedResume(request.resource.data);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(resumeId) && isValidSavedResume(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(resumeId) && isValidSavedResume(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['templateId', 'title', 'fullName', 'headline', 'email', 'phone', 'location', 'github', 'linkedin', 'portfolioUrl', 'summary', 'skills', 'experience', 'education', 'projects', 'updatedAt']);
       }
 
       // User Mock Interview History
       match /interviews/{interviewId} {
         allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(interviewId);
-        allow list: if isOwner(userId) && isValidId(userId);
-        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(interviewId) &&
-                                 isValidMockInterview(request.resource.data);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(interviewId) && isValidMockInterview(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(interviewId) && isValidMockInterview(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['role', 'category', 'difficulty', 'question', 'userAnswer', 'score']);
       }
 
       // User Streak & Challenge Progress
       match /progress/{progressId} {
         allow get, delete: if isOwner(userId) && isValidId(userId) && isValidId(progressId);
-        allow list: if isOwner(userId) && isValidId(userId);
-        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(progressId) &&
-                                 isValidUserProgress(request.resource.data);
+        allow list: if isOwner(userId) && isValidId(userId) && existing().userId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(progressId) && isValidUserProgress(incoming());
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(progressId) && isValidUserProgress(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['streakCount', 'totalXp', 'level', 'levelTitle', 'streakStartDate', 'lastCompletedDate', 'completedChallengeIds', 'completedEntries', 'joinedCommunityIds', 'updatedAt']);
       }
     }
 
-    // Community Channels & Posts
+    // Community Channels & Posts (Strictly Gated to Joined Verified Members)
     match /channels/{channelId}/posts/{postId} {
-      allow read: if isSignedIn() && isValidId(channelId) && isValidId(postId);
-      allow list: if isSignedIn() && isValidId(channelId);
-      allow create: if isSignedIn() && isValidId(channelId) && isValidId(postId) &&
-                       isValidPost(request.resource.data);
-      allow update, delete: if isSignedIn() && isValidId(channelId) && isValidId(postId) &&
-                               resource.data.userId == request.auth.uid;
+      allow get: if isValidId(channelId) && isValidId(postId) && isMemberOfChannel(channelId);
+      allow list: if isValidId(channelId) && isMemberOfChannel(channelId) && existing().channelId == channelId;
+      allow create: if isValidId(channelId) && isValidId(postId) && isMemberOfChannel(channelId) &&
+                       isValidPost(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().channelId == channelId;
+      allow update: if isValidId(channelId) && isValidId(postId) && isMemberOfChannel(channelId) &&
+                       isValidPost(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().channelId == existing().channelId &&
+                       (
+                         (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'categoryTag'])) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'likedBy'])
+                       );
+      allow delete: if isValidId(channelId) && isValidId(postId) && isVerifiedUser() &&
+                       existing().userId == request.auth.uid;
     }
   }
 }

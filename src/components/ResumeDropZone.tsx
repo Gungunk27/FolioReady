@@ -13,6 +13,7 @@ import {
   FolderGit2
 } from 'lucide-react';
 import { SAMPLE_RESUMES } from '../data/sampleResumes';
+import { extractTextFromResumeFile } from '../lib/extractResumeFile';
 
 interface ResumeDropZoneProps {
   resumeText: string;
@@ -85,35 +86,41 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
     e.preventDefault();
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      processFile(e.dataTransfer.files[0]);
+      void processFile(e.dataTransfer.files[0]);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      processFile(e.target.files[0]);
+      const selected = e.target.files[0];
+      e.target.value = '';
+      void processFile(selected);
     }
   };
 
-  const processFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const content = event.target?.result as string;
-      if (content) {
-        setResumeText(content);
-      }
-    };
-    reader.readAsText(file);
+  const [fileNotice, setFileNotice] = useState<string | null>(null);
+  const [isExtractingFile, setIsExtractingFile] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+
+  const processFile = async (file: File) => {
+    setFileNotice(null);
+    setUploadedFileName(file.name);
+    setIsExtractingFile(true);
+    try {
+      const extracted = await extractTextFromResumeFile(file);
+      setResumeText(extracted);
+    } catch (err: any) {
+      setUploadedFileName(null);
+      setFileNotice(err?.message || `Unable to extract text from "${file.name}". Please paste your resume text below.`);
+    } finally {
+      setIsExtractingFile(false);
+    }
   };
 
   return (
     <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6">
       {/* Hero Intro */}
       <div className="text-center max-w-3xl mx-auto mb-10">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-4">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>All-in-One AI Career Engine</span>
-        </div>
         <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white mb-4">
           Drop Your Resume.{' '}
           <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-pink-400 bg-clip-text text-transparent">
@@ -121,7 +128,7 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
           </span>
         </h1>
         <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
-          Instantly generate a customized live developer portfolio, calculate real-time ATS keyword match scores, optimize your LinkedIn profile, and master your upcoming interviews with free AI mock sessions and quizzes.
+          Generate a customized portfolio site, calculate real-time ATS keyword match scores, optimize your LinkedIn profile, and practice interviews with free AI mock sessions and Prep Bank quizzes.
         </p>
 
         {/* 1-Click Samples Switcher */}
@@ -134,7 +141,7 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
             <button
               key={sample.id}
               onClick={() => onLoadSample(sample.id)}
-              className="text-xs px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 hover:border-indigo-500/60 hover:bg-slate-800 text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5"
+              className="text-xs px-3 py-1 rounded-lg bg-slate-900 border border-slate-700/80 hover:border-indigo-500/60 hover:bg-slate-800 text-slate-300 hover:text-white transition-all cursor-pointer flex items-center gap-1.5"
             >
               <span>{sample.name}</span>
               <span className="text-[10px] text-indigo-400 bg-indigo-950/60 px-1.5 py-0.2 rounded">
@@ -148,16 +155,37 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left Column: Dropzone & Resume text (7 cols) */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 shadow-xl relative backdrop-blur-sm">
+          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 relative">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-indigo-400" />
-                <h2 className="text-base font-bold text-white">1. Drop Resume</h2>
+                <h2 className="text-base font-bold text-white">Drop Resume</h2>
               </div>
-              <span className="text-xs text-slate-400 font-mono">
-                {resumeText ? `${resumeText.trim().split(/\s+/).filter(Boolean).length} words` : 'Empty'}
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-400 font-mono">
+                  {resumeText ? `${resumeText.trim().split(/\s+/).filter(Boolean).length} words` : 'Empty'}
+                </span>
+                {resumeText && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResumeText('');
+                      setUploadedFileName(null);
+                      setFileNotice(null);
+                    }}
+                    className="text-xs text-slate-400 hover:text-red-400 transition-colors cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
+
+            {fileNotice && (
+              <div className="mb-3 p-3 rounded-lg bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200">
+                {fileNotice}
+              </div>
+            )}
 
             {/* Drag & Drop Box */}
             <div
@@ -179,13 +207,21 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
                 className="hidden"
               />
               <div className="w-12 h-12 rounded-xl bg-indigo-500/10 text-indigo-400 mx-auto flex items-center justify-center mb-3">
-                <Upload className="w-6 h-6" />
+                {isExtractingFile ? (
+                  <div className="w-6 h-6 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <Upload className="w-6 h-6" />
+                )}
               </div>
               <p className="text-sm font-semibold text-slate-200">
-                Click or drag & drop your resume file
+                {isExtractingFile
+                  ? `Extracting resume text from ${uploadedFileName}...`
+                  : uploadedFileName
+                  ? `Loaded: ${uploadedFileName} (Click or drop to replace)`
+                  : 'Click or drag & drop your resume file'}
               </p>
               <p className="text-xs text-slate-500 mt-1">
-                Supports .txt, .pdf, .docx, .md or paste text below
+                Supports .pdf, .docx, .doc, .txt, .md files or paste resume text directly below
               </p>
             </div>
 
@@ -208,10 +244,10 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
         {/* Right Column: Target Roles & Project Links (5 cols) */}
         <div className="lg:col-span-5 space-y-6">
           {/* Target Roles Box */}
-          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur-sm">
+          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
             <div className="flex items-center gap-2 mb-3">
               <Briefcase className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-base font-bold text-white">2. Target Roles</h2>
+              <h2 className="text-base font-bold text-white">Target Roles</h2>
             </div>
             <p className="text-xs text-slate-400 mb-4">
               What specific job positions are you applying for? This tunes your ATS scoring and mock interviews.
@@ -285,10 +321,10 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
           </div>
 
           {/* Project Links Box */}
-          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur-sm">
+          <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
             <div className="flex items-center gap-2 mb-3">
               <FolderGit2 className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-base font-bold text-white">3. Project Links</h2>
+              <h2 className="text-base font-bold text-white">Project Links</h2>
             </div>
             <p className="text-xs text-slate-400 mb-4">
               Add your GitHub repositories, live demo URLs, or case studies to embed them in your live portfolio.

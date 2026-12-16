@@ -1,24 +1,39 @@
-import React, { useState } from 'react';
-import { 
-  Linkedin, 
-  Sparkles, 
-  Copy, 
-  Check, 
-  Pin, 
-  Search, 
-  ShieldCheck, 
+import React, { useState, useEffect } from 'react';
+import {
+  Linkedin,
+  Sparkles,
+  Copy,
+  Check,
+  Pin,
+  Search,
+  ShieldCheck,
   RefreshCw,
-  ExternalLink
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { LinkedInReview, CandidateProfile } from '../types';
 
 interface LinkedInReviewDashboardProps {
   review: LinkedInReview | null;
   targetRoles: string[];
   isLoading: boolean;
-  onRefresh: () => void;
+  onRefresh: (opts?: {
+    linkedinUrl?: string;
+    currentHeadline?: string;
+    currentAbout?: string;
+  }) => void;
   profile: CandidateProfile | null;
+  setProfile: React.Dispatch<React.SetStateAction<CandidateProfile | null>>;
+}
+
+function normalizeLinkedinInput(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^(www\.)?linkedin\.com\//i.test(trimmed)) return `https://${trimmed}`;
+  const cleanHandle = trimmed.replace(/^@/, '').replace(/^\/+|\/+$/g, '');
+  return `https://linkedin.com/in/${cleanHandle}`;
 }
 
 export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = ({
@@ -26,16 +41,39 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
   targetRoles,
   isLoading,
   onRefresh,
-  profile
+  profile,
+  setProfile,
 }) => {
+  const [linkedinInput, setLinkedinInput] = useState(profile?.linkedin || '');
+  const [currentHeadline, setCurrentHeadline] = useState('');
+  const [currentAbout, setCurrentAbout] = useState('');
+  const [showOptionalCurrent, setShowOptionalCurrent] = useState(false);
+
   const [copiedHeadline, setCopiedHeadline] = useState<number | null>(null);
   const [copiedAbout, setCopiedAbout] = useState(false);
+
+  useEffect(() => {
+    setLinkedinInput(profile?.linkedin || '');
+  }, [profile?.linkedin]);
+
+  const handleSubmitReview = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const normalized = normalizeLinkedinInput(linkedinInput);
+    setLinkedinInput(normalized);
+    if (profile && normalized !== profile.linkedin) {
+      setProfile({ ...profile, linkedin: normalized });
+    }
+    onRefresh({
+      linkedinUrl: normalized,
+      currentHeadline: currentHeadline.trim(),
+      currentAbout: currentAbout.trim(),
+    });
+  };
 
   const handleCopyHeadline = (headline: string, index: number) => {
     navigator.clipboard.writeText(headline);
     setCopiedHeadline(index);
     setTimeout(() => setCopiedHeadline(null), 2000);
-    confetti({ particleCount: 30, spread: 50, origin: { y: 0.8 } });
   };
 
   const handleCopyAbout = () => {
@@ -43,27 +81,107 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
     navigator.clipboard.writeText(review.optimizedAbout);
     setCopiedAbout(true);
     setTimeout(() => setCopiedAbout(false), 2000);
-    confetti({ particleCount: 40, spread: 60, origin: { y: 0.8 } });
   };
+
+  const linkedinInputCard = (
+    <form
+      onSubmit={handleSubmitReview}
+      className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl mb-8 space-y-4 text-left"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-bold text-white flex items-center gap-2">
+            <Linkedin className="w-4 h-4 text-blue-400" />
+            <span>Your LinkedIn ID or Profile URL</span>
+          </h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Enter your LinkedIn handle (e.g. <span className="font-mono text-slate-300">alex-morgan</span>) or full URL to evaluate your profile link and save it to your portfolio & resume.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowOptionalCurrent((v) => !v)}
+          className="text-xs text-blue-400 hover:text-blue-300 font-medium flex items-center gap-1 self-start sm:self-center cursor-pointer shrink-0"
+        >
+          <span>{showOptionalCurrent ? 'Hide Current Bio Inputs' : 'Paste Current Headline / About (Optional)'}</span>
+          {showOptionalCurrent ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Linkedin className="w-4 h-4 text-blue-400 absolute left-3.5 top-3" />
+          <input
+            type="text"
+            value={linkedinInput}
+            onChange={(e) => setLinkedinInput(e.target.value)}
+            placeholder="e.g. https://linkedin.com/in/your-id or just your-id"
+            className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-3.5 py-2.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={isLoading}
+          className="px-5 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 shrink-0"
+        >
+          {isLoading ? (
+            <>
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              <span>Reviewing...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{review ? 'Save & Re-analyze' : 'Generate LinkedIn Review'}</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {showOptionalCurrent && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-800/80">
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Current LinkedIn Headline (Optional)
+            </label>
+            <input
+              type="text"
+              value={currentHeadline}
+              onChange={(e) => setCurrentHeadline(e.target.value)}
+              placeholder="Paste what your LinkedIn headline currently says..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+              Current LinkedIn About Summary (Optional)
+            </label>
+            <textarea
+              value={currentAbout}
+              onChange={(e) => setCurrentAbout(e.target.value)}
+              rows={2}
+              placeholder="Paste your current LinkedIn About text for tailored improvements..."
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        </div>
+      )}
+    </form>
+  );
 
   if (!review) {
     return (
-      <div className="max-w-4xl mx-auto py-16 px-4 text-center">
+      <div className="max-w-4xl mx-auto py-12 px-4 text-center">
         <div className="w-16 h-16 rounded-2xl bg-blue-500/10 text-blue-400 mx-auto flex items-center justify-center mb-4">
           <Linkedin className="w-8 h-8" />
         </div>
-        <h2 className="text-2xl font-bold text-white mb-2">No LinkedIn Review Generated Yet</h2>
-        <p className="text-slate-400 text-sm max-w-md mx-auto mb-6">
-          Provide your resume details in Step 1 to generate high-converting LinkedIn headlines, an optimized summary, and recruiter visibility recommendations.
+        <h2 className="text-2xl font-bold text-white mb-2">LinkedIn Profile Review & Strategy</h2>
+        <p className="text-slate-400 text-sm max-w-lg mx-auto mb-8">
+          Add your LinkedIn ID or profile URL below (and optionally paste your current headline or bio) to get search-optimized headlines, a stronger About section, and recruiter visibility tips.
         </p>
-        <button
-          onClick={onRefresh}
-          disabled={isLoading}
-          className="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold cursor-pointer transition-all inline-flex items-center gap-2"
-        >
-          {isLoading ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-          <span>Generate LinkedIn Audit</span>
-        </button>
+        {linkedinInputCard}
       </div>
     );
   }
@@ -71,7 +189,7 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
   return (
     <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">
@@ -100,7 +218,7 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
             </a>
           )}
           <button
-            onClick={onRefresh}
+            onClick={() => handleSubmitReview()}
             disabled={isLoading}
             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
           >
@@ -109,6 +227,9 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
           </button>
         </div>
       </div>
+
+      {/* LinkedIn ID / URL Input Card */}
+      {linkedinInputCard}
 
       {/* Top Banner: Profile Score & Overview */}
       <div className="bg-gradient-to-r from-blue-950/40 via-slate-900 to-indigo-950/40 border border-blue-900/40 rounded-2xl p-6 shadow-xl mb-8 flex flex-col sm:flex-row items-center justify-between gap-6">
@@ -196,7 +317,7 @@ export const LinkedInReviewDashboard: React.FC<LinkedInReviewDashboardProps> = (
           </button>
         </div>
         <p className="text-xs text-slate-400 mb-4">
-          Written in a warm, authoritative first-person voice with emoji bullet points, concrete technical pillars, and a clear call-to-action for recruiters and collaborators.
+          Written in a warm, authoritative first-person voice with concrete technical pillars and a clear call-to-action for recruiters and collaborators.
         </p>
 
         <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-5 font-mono text-xs text-slate-300 whitespace-pre-wrap leading-relaxed">

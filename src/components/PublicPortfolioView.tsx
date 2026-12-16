@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Share2, Download, Check, Sparkles } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { CandidateProfile, PortfolioThemeId } from '../types';
 import { PortfolioThemeView } from './PortfolioThemes';
 
@@ -21,7 +20,6 @@ export const PublicPortfolioView: React.FC<PublicPortfolioViewProps> = ({
     navigator.clipboard.writeText(window.location.href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    confetti({ particleCount: 30, spread: 60, origin: { y: 0.8 } });
   };
 
   return (

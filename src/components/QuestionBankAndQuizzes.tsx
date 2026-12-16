@@ -16,7 +16,6 @@ import {
   Zap,
   ArrowRight
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { INTERVIEW_QUESTION_BANK, PRESET_QUIZZES } from '../data/interviewBank';
 import { BankQuestion, QuizQuestion } from '../types';
 
@@ -136,7 +135,6 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
       setIsAnswerSubmitted(false);
     } else {
       setQuizFinished(true);
-      confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
     }
   };
 
@@ -169,14 +167,14 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto py-8 px-4 sm:px-6">
-      {/* Sub Tabs: Bank vs Quiz */}
+      {/* Sub Tabs: Prep Bank vs Quiz */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-            Interview Question Bank & Skills Quizzes
+            Prep Bank & Skills Quizzes
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Master authentic interview questions and test your technical intuition with instant assessments.
+            Master authentic interview questions in your Prep Bank and test technical intuition with instant assessments.
           </p>
         </div>
 
@@ -191,7 +189,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Question Bank ({INTERVIEW_QUESTION_BANK.length})</span>
+            <span>Prep Bank ({INTERVIEW_QUESTION_BANK.length})</span>
           </button>
 
           <button
@@ -208,7 +206,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
         </div>
       </div>
 
-      {/* VIEW 1: QUESTION BANK */}
+      {/* VIEW 1: PREP BANK */}
       {activeSubTab === 'bank' && (
         <div className="space-y-6">
           {/* Search & Filter Toolbar */}

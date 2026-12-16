@@ -9,10 +9,27 @@
         "email": { "type": "string", "maxLength": 256 },
         "displayName": { "type": "string", "maxLength": 128 },
         "photoURL": { "type": "string", "maxLength": 512 },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" }
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["uid", "email"]
+    },
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Saved user workspace state including resume, target roles, parsed profile, ATS, LinkedIn, and career roadmap",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "resumeText": { "type": "string", "maxLength": 50000 },
+        "targetRoles": { "type": "array" },
+        "projectLinks": { "type": "array" },
+        "parsedProfile": { "type": "object" },
+        "atsAnalysis": { "type": "object" },
+        "linkedinReview": { "type": "object" },
+        "careerPathReport": { "type": "object" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "resumeText"]
     },
     "SavedResume": {
       "title": "SavedResume",
@@ -30,43 +47,48 @@
         "github": { "type": "string", "maxLength": 256 },
         "linkedin": { "type": "string", "maxLength": 256 },
         "portfolioUrl": { "type": "string", "maxLength": 256 },
-        "summary": { "type": "string", "maxLength": 2048 },
+        "summary": { "type": "string", "maxLength": 4096 },
         "skills": { "type": "object" },
         "experience": { "type": "array" },
         "education": { "type": "array" },
         "projects": { "type": "array" },
-        "updatedAt": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["userId", "fullName"]
     },
     "MockInterviewSession": {
       "title": "MockInterviewSession",
-      "description": "Logged interview practice session and score",
+      "description": "Logged interview practice Q&A evaluation",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
         "role": { "type": "string", "maxLength": 128 },
         "category": { "type": "string", "maxLength": 64 },
         "difficulty": { "type": "string", "maxLength": 64 },
-        "questionCount": { "type": "number" },
-        "averageScore": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "question": { "type": "string", "maxLength": 2048 },
+        "userAnswer": { "type": "string", "maxLength": 8192 },
+        "score": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["userId", "role"]
     },
     "UserProgress": {
       "title": "UserProgress",
-      "description": "User daily streak, XP, and joined communities tracker",
+      "description": "User daily streak, calendar anchor, XP, and joined communities tracker",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "maxLength": 128 },
         "streakCount": { "type": "number" },
         "totalXp": { "type": "number" },
-        "lastCompletedDate": { "type": "string", "maxLength": 64 },
-        "completedChallenges": { "type": "array" },
-        "joinedCommunities": { "type": "array" },
-        "updatedAt": { "type": "string" }
+        "level": { "type": "number" },
+        "levelTitle": { "type": "string", "maxLength": 64 },
+        "streakStartDate": { "type": "string", "maxLength": 32 },
+        "lastCompletedDate": { "type": "string", "maxLength": 32 },
+        "completedChallengeIds": { "type": "array" },
+        "completedEntries": { "type": "object" },
+        "joinedCommunityIds": { "type": "array" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["userId"]
     },
@@ -83,7 +105,8 @@
         "content": { "type": "string", "maxLength": 4096 },
         "categoryTag": { "type": "string", "maxLength": 64 },
         "likesCount": { "type": "number" },
-        "createdAt": { "type": "string" }
+        "likedBy": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 }
       },
       "required": ["channelId", "userId", "content"]
     }
@@ -93,21 +116,25 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Stores user account metadata"
     },
+    "/users/{userId}/workspace/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Stores user active resume, roles, portfolio profile, ATS report, and roadmap"
+    },
     "/users/{userId}/resumes/{resumeId}": {
       "schema": { "$ref": "#/entities/SavedResume" },
       "description": "Stores custom drafted and exported resumes per user"
     },
     "/users/{userId}/interviews/{interviewId}": {
       "schema": { "$ref": "#/entities/MockInterviewSession" },
-      "description": "Stores historical mock interview sessions per user"
+      "description": "Stores historical mock interview evaluations per user"
     },
-    "/users/{userId}/progress/current": {
+    "/users/{userId}/progress/{progressId}": {
       "schema": { "$ref": "#/entities/UserProgress" },
-      "description": "Stores user streak and challenge achievements"
+      "description": "Stores user daily streak, calendar completions, XP, and joined communities"
     },
     "/channels/{channelId}/posts/{postId}": {
       "schema": { "$ref": "#/entities/CommunityPost" },
-      "description": "Community channel discussion posts"
+      "description": "Community channel discussion posts gated to joined members"
     }
   }
 }

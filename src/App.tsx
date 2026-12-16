@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { Header } from './components/Header';
+import React, { useState, useEffect, useRef } from 'react';
+import { SidebarShell } from './components/Sidebar';
+import { AuthGate } from './components/AuthGate';
 import { ResumeDropZone } from './components/ResumeDropZone';
 import { PortfolioStudio } from './components/PortfolioStudio';
 import { PdfResumeStudio } from './components/PdfResumeStudio';
@@ -17,219 +17,354 @@ import { CommunityAndChallenges } from './components/CommunityAndChallenges';
 import { CareerPathGenerator } from './components/CareerPathGenerator';
 import { PublicPortfolioView } from './components/PublicPortfolioView';
 import { SAMPLE_RESUMES } from './data/sampleResumes';
-import { CandidateProfile, AtsAnalysis, LinkedInReview } from './types';
-import { auth, signInWithGoogle, signOutUser } from './lib/firebase';
+import {
+  AppTabId,
+  CandidateProfile,
+  AtsAnalysis,
+  LinkedInReview,
+  CareerPathReport,
+} from './types';
+import {
+  auth,
+  signInWithGoogle,
+  signOutUser,
+  loadWorkspaceFromCloud,
+  saveWorkspaceToCloud,
+} from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
 export default function App() {
   const defaultSample = SAMPLE_RESUMES[0];
 
-  const [activeTab, setActiveTab] = useState<'intake' | 'portfolio' | 'pdf' | 'ats' | 'career-path' | 'linkedin' | 'interview' | 'quiz' | 'community'>('intake');
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [workspaceLoaded, setWorkspaceLoaded] = useState(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<AppTabId>('intake');
   const [resumeText, setResumeText] = useState(defaultSample.resumeText);
   const [targetRoles, setTargetRoles] = useState<string[]>(defaultSample.targetRoles);
   const [projectLinks, setProjectLinks] = useState<string[]>(defaultSample.projectLinks);
-  
+
   const [profile, setProfile] = useState<CandidateProfile | null>(defaultSample.defaultProfile);
   const [atsAnalysis, setAtsAnalysis] = useState<AtsAnalysis | null>(null);
+  const [atsError, setAtsError] = useState<string | null>(null);
   const [linkedinReview, setLinkedinReview] = useState<LinkedInReview | null>(null);
-  
-  const [isLoading, setIsLoading] = useState(false);
-  const [showPublicView, setShowPublicView] = useState(false);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [careerPathReport, setCareerPathReport] = useState<CareerPathReport | null>(null);
 
-  // Listen to Firebase Auth state
+  const [isLoading, setIsLoading] = useState(false);
+  const [isAtsLoading, setIsAtsLoading] = useState(false);
+  const [isLinkedinLoading, setIsLinkedinLoading] = useState(false);
+  const [showPublicView, setShowPublicView] = useState(false);
+
+  const saveTimeoutRef = useRef<any>(null);
+
+  // Firebase Auth Readiness Gate
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setWorkspaceLoaded(false);
+      }
     });
     return () => unsubscribe();
   }, []);
 
-  // Automatically generate initial ATS and LinkedIn data on first mount for instant testability
+  // Load workspace from Firestore once authenticated
   useEffect(() => {
-    generateInitialAnalysis(defaultSample.resumeText, defaultSample.targetRoles, defaultSample.defaultProfile);
-  }, []);
+    if (!authReady || !currentUser) return;
 
-  const generateInitialAnalysis = async (text: string, roles: string[], parsedData: CandidateProfile) => {
+    let cancelled = false;
+    async function initWorkspace() {
+      try {
+        const cloud = await loadWorkspaceFromCloud(currentUser!.uid);
+        if (cancelled) return;
+
+        if (cloud) {
+          if (cloud.resumeText) setResumeText(cloud.resumeText);
+          if (Array.isArray(cloud.targetRoles) && cloud.targetRoles.length > 0) {
+            setTargetRoles(cloud.targetRoles);
+          }
+          if (Array.isArray(cloud.projectLinks)) {
+            setProjectLinks(cloud.projectLinks);
+          }
+          if (cloud.parsedProfile) setProfile(cloud.parsedProfile);
+          if (cloud.atsAnalysis) setAtsAnalysis(cloud.atsAnalysis);
+          if (cloud.linkedinReview) setLinkedinReview(cloud.linkedinReview);
+          if (cloud.careerPathReport) setCareerPathReport(cloud.careerPathReport);
+        } else {
+          // Brand new signed-in user: keep sample workspace ready without burning Gemini quota on sample text
+          setAtsAnalysis(null);
+          setLinkedinReview(null);
+        }
+      } catch (err) {
+        console.error('Error loading cloud workspace:', err);
+      } finally {
+        if (!cancelled) setWorkspaceLoaded(true);
+      }
+    }
+
+    initWorkspace();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, currentUser?.uid]);
+
+  // Debounced Firestore workspace persistence (only after initial load)
+  useEffect(() => {
+    if (!authReady || !currentUser || !workspaceLoaded) return;
+
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(async () => {
+      setIsSyncingCloud(true);
+      try {
+        await saveWorkspaceToCloud(currentUser.uid, {
+          resumeText,
+          targetRoles,
+          projectLinks,
+          parsedProfile: profile,
+          atsAnalysis,
+          linkedinReview,
+          careerPathReport,
+        });
+      } catch (err) {
+        console.error('Failed saving workspace to Firestore:', err);
+      } finally {
+        setIsSyncingCloud(false);
+      }
+    }, 1200);
+
+    return () => {
+      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    };
+  }, [
+    authReady,
+    currentUser?.uid,
+    workspaceLoaded,
+    resumeText,
+    targetRoles,
+    projectLinks,
+    profile,
+    atsAnalysis,
+    linkedinReview,
+    careerPathReport,
+  ]);
+
+  const runAtsRequest = async (
+    customResumeText: string,
+    customRole: string,
+    jobDescription: string
+  ) => {
+    setIsAtsLoading(true);
+    setAtsError(null);
     try {
-      const [atsRes, linkedinRes] = await Promise.all([
-        fetch('/api/ats/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resumeText: text, targetRoles: roles, parsedData })
+      const rolesPayload = customRole ? [customRole, ...targetRoles.filter((r) => r !== customRole)] : targetRoles;
+      const res = await fetch('/api/ats/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resumeText: customResumeText,
+          targetRoles: rolesPayload,
+          targetJobDescription: jobDescription,
+          parsedData: profile,
         }),
-        fetch('/api/linkedin/review', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parsedData, targetRoles: roles })
-        })
-      ]);
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to calculate ATS score.');
+      }
+      setAtsAnalysis(data);
+      if (customResumeText.trim() && customResumeText !== resumeText) {
+        setResumeText(customResumeText);
+      }
+      if (customRole.trim() && !targetRoles.includes(customRole.trim())) {
+        setTargetRoles((prev) => [customRole.trim(), ...prev]);
+      }
+    } catch (err: any) {
+      console.error('ATS request error:', err);
+      setAtsError(err?.message || 'Unable to compute ATS score. Please try again.');
+    } finally {
+      setIsAtsLoading(false);
+    }
+  };
 
-      if (atsRes.ok) {
-        const atsData = await atsRes.json();
-        setAtsAnalysis(atsData);
-      }
-      if (linkedinRes.ok) {
-        const liData = await linkedinRes.json();
-        setLinkedinReview(liData);
-      }
+  const generateInitialAnalysis = async (
+    text: string,
+    roles: string[],
+    parsedData: CandidateProfile
+  ) => {
+    setIsAtsLoading(true);
+    setIsLinkedinLoading(true);
+    try {
+      const atsPromise = fetch('/api/ats/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resumeText: text, targetRoles: roles, parsedData }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            setAtsAnalysis(await res.json());
+          } else {
+            const errData = await res.json().catch(() => ({}));
+            setAtsError(errData?.error || 'ATS scoring returned an error.');
+          }
+        })
+        .catch((err) => console.error('ATS analysis error:', err))
+        .finally(() => setIsAtsLoading(false));
+
+      const linkedinPromise = fetch('/api/linkedin/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parsedData, targetRoles: roles }),
+      })
+        .then(async (res) => {
+          if (res.ok) {
+            setLinkedinReview(await res.json());
+          }
+        })
+        .catch((err) => console.error('LinkedIn review error:', err))
+        .finally(() => setIsLinkedinLoading(false));
+
+      await Promise.all([atsPromise, linkedinPromise]);
     } catch (err) {
       console.error('Initial analysis setup:', err);
+      setIsAtsLoading(false);
+      setIsLinkedinLoading(false);
     }
   };
 
   const handleSignIn = async () => {
-    try {
-      const user = await signInWithGoogle();
-      if (user) {
-        confetti({ particleCount: 40, spread: 60, origin: { y: 0.8 } });
-      }
-    } catch (err) {
-      console.error('Sign-in failed:', err);
-    }
+    await signInWithGoogle();
   };
 
   const handleSignOut = async () => {
     try {
       await signOutUser();
+      setShowPublicView(false);
+      setActiveTab('intake');
     } catch (err) {
       console.error('Sign-out failed:', err);
     }
   };
 
   const handleLoadSample = (sampleId: string) => {
-    const sample = SAMPLE_RESUMES.find(s => s.id === sampleId) || SAMPLE_RESUMES[0];
+    const sample = SAMPLE_RESUMES.find((s) => s.id === sampleId) || SAMPLE_RESUMES[0];
     setResumeText(sample.resumeText);
     setTargetRoles(sample.targetRoles);
     setProjectLinks(sample.projectLinks);
     setProfile(sample.defaultProfile);
-    generateInitialAnalysis(sample.resumeText, sample.targetRoles, sample.defaultProfile);
-    confetti({ particleCount: 35, spread: 50, origin: { y: 0.8 } });
+    setAtsAnalysis(null);
+    setLinkedinReview(null);
+    setCareerPathReport(null);
   };
 
   const handleAnalyzeResume = async () => {
     if (!resumeText.trim()) return;
     setIsLoading(true);
+    setAtsError(null);
 
     try {
-      // 1. Parse Resume
       const parseRes = await fetch('/api/resume/parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           resumeText,
           projectLinks,
-          targetRoles
-        })
+          targetRoles,
+        }),
       });
 
       const parseJson = await parseRes.json();
       const extractedProfile: CandidateProfile = parseJson.parsed;
       setProfile(extractedProfile);
+      setAtsAnalysis(null);
+      setLinkedinReview(null);
+      setCareerPathReport(null);
 
-      // 2. Concurrently run ATS audit and LinkedIn review
-      const [atsRes, linkedinRes] = await Promise.all([
-        fetch('/api/ats/analyze', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            resumeText,
-            targetRoles,
-            parsedData: extractedProfile
-          })
-        }),
-        fetch('/api/linkedin/review', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            parsedData: extractedProfile,
-            targetRoles
-          })
-        })
-      ]);
-
-      if (atsRes.ok) {
-        const atsData = await atsRes.json();
-        setAtsAnalysis(atsData);
-      }
-
-      if (linkedinRes.ok) {
-        const liData = await linkedinRes.json();
-        setLinkedinReview(liData);
-      }
-
-      confetti({ particleCount: 80, spread: 90, origin: { y: 0.6 } });
+      // Navigate immediately to Portfolio Studio once resume parsing completes
+      setIsLoading(false);
       setActiveTab('portfolio');
+
+      // Compute ATS & LinkedIn review concurrently in the background
+      void generateInitialAnalysis(resumeText, targetRoles, extractedProfile);
     } catch (err) {
-      console.error('Error during full analysis:', err);
-    } finally {
+      console.error('Error during resume parsing:', err);
       setIsLoading(false);
     }
   };
 
-  const handleReanalyzeAts = async () => {
+  const handleRefreshLinkedIn = async (opts?: {
+    linkedinUrl?: string;
+    currentHeadline?: string;
+    currentAbout?: string;
+  }) => {
     if (!profile) return;
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/ats/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resumeText,
-          targetRoles,
-          parsedData: profile
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setAtsAnalysis(data);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoading(false);
+    setIsLinkedinLoading(true);
+    const updatedProfile =
+      opts?.linkedinUrl !== undefined
+        ? { ...profile, linkedin: opts.linkedinUrl }
+        : profile;
+    if (opts?.linkedinUrl !== undefined && opts.linkedinUrl !== profile.linkedin) {
+      setProfile(updatedProfile);
     }
-  };
-
-  const handleRefreshLinkedIn = async () => {
-    if (!profile) return;
-    setIsLoading(true);
     try {
       const res = await fetch('/api/linkedin/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          parsedData: profile,
-          targetRoles
-        })
+          parsedData: updatedProfile,
+          targetRoles,
+          linkedinUrl: opts?.linkedinUrl ?? updatedProfile.linkedin ?? '',
+          currentHeadline: opts?.currentHeadline ?? '',
+          currentAbout: opts?.currentAbout ?? '',
+        }),
       });
       if (res.ok) {
-        const data = await res.json();
-        setLinkedinReview(data);
+        setLinkedinReview(await res.json());
       }
     } catch (e) {
       console.error(e);
     } finally {
-      setIsLoading(false);
+      setIsLinkedinLoading(false);
     }
   };
 
+  const handleSelectTargetRole = (roleTitle: string) => {
+    const clean = roleTitle.trim();
+    if (!clean) return;
+    setTargetRoles((prev) => [clean, ...prev.filter((r) => r !== clean)]);
+  };
+
+  // Loading state while verifying Firebase Auth
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-200 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm text-slate-400">
+          <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+          <span>Loading FolioReady workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Mandatory Google Sign-In Gate
+  if (!currentUser) {
+    return <AuthGate onSignIn={handleSignIn} />;
+  }
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-indigo-500/30 selection:text-indigo-200">
-      {/* Top Global Navigation Bar */}
-      <Header
+    <>
+      <SidebarShell
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         profile={profile}
+        targetRoles={targetRoles}
         currentUser={currentUser}
         onOpenPublicView={() => setShowPublicView(true)}
-        onLoadSample={handleLoadSample}
-        onSignIn={handleSignIn}
         onSignOut={handleSignOut}
-      />
-
-      {/* Main Tab Routing */}
-      <main className="flex-1 pb-16">
+        isSyncingCloud={isSyncingCloud}
+      >
         {activeTab === 'intake' && (
           <ResumeDropZone
             resumeText={resumeText}
@@ -266,9 +401,11 @@ export default function App() {
         {activeTab === 'ats' && (
           <AtsScoreDashboard
             analysis={atsAnalysis}
+            resumeText={resumeText}
             targetRoles={targetRoles}
-            isLoading={isLoading}
-            onReanalyze={handleReanalyzeAts}
+            isLoading={isAtsLoading}
+            errorMsg={atsError}
+            onRunAtsScore={runAtsRequest}
             profile={profile}
           />
         )}
@@ -278,6 +415,9 @@ export default function App() {
             profile={profile}
             resumeText={resumeText}
             targetRoles={targetRoles}
+            savedReport={careerPathReport}
+            onReportGenerated={setCareerPathReport}
+            onSelectTargetRole={handleSelectTargetRole}
             onNavigateToTab={(tab) => setActiveTab(tab)}
           />
         )}
@@ -286,9 +426,10 @@ export default function App() {
           <LinkedInReviewDashboard
             review={linkedinReview}
             targetRoles={targetRoles}
-            isLoading={isLoading}
+            isLoading={isLinkedinLoading}
             onRefresh={handleRefreshLinkedIn}
             profile={profile}
+            setProfile={setProfile}
           />
         )}
 
@@ -296,31 +437,26 @@ export default function App() {
           <MockInterviewStudio
             defaultRole={targetRoles[0] || 'Full Stack Engineer'}
             targetRoles={targetRoles}
+            currentUser={currentUser}
           />
         )}
 
-        {activeTab === 'quiz' && (
-          <QuestionBankAndQuizzes
-            targetRoles={targetRoles}
-          />
-        )}
+        {activeTab === 'quiz' && <QuestionBankAndQuizzes targetRoles={targetRoles} />}
 
         {activeTab === 'community' && (
           <CommunityAndChallenges
             targetRoles={targetRoles}
             currentUser={currentUser}
-            onSignIn={handleSignIn}
           />
         )}
-      </main>
+      </SidebarShell>
 
-      {/* Fullscreen Live View Overlay */}
       {showPublicView && profile && (
         <PublicPortfolioView
           profile={profile}
           onClose={() => setShowPublicView(false)}
         />
       )}
-    </div>
+    </>
   );
 }

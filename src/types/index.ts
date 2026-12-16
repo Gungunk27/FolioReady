@@ -1,6 +1,17 @@
 export type PortfolioThemeId = 'obsidian' | 'minimalist' | 'emerald' | 'sunset' | 'executive';
 export type ResumeTemplateId = 'harvard' | 'modern' | 'minimalist' | 'techsidebar' | 'executive';
 
+export type AppTabId =
+  | 'intake'
+  | 'portfolio'
+  | 'pdf'
+  | 'ats'
+  | 'career-path'
+  | 'linkedin'
+  | 'interview'
+  | 'quiz'
+  | 'community';
+
 export interface CandidateProfile {
   fullName: string;
   headline: string;
@@ -131,6 +142,7 @@ export interface CommunityPost {
   title: string;
   content: string;
   likesCount: number;
+  likedBy?: string[];
   categoryTag: string;
   createdAt: string;
   userHasLiked?: boolean;
@@ -151,15 +163,37 @@ export interface DailyCareerChallenge {
   userSolution?: string;
 }
 
+export interface ChallengeCompletionEntry {
+  challengeId: string;
+  dayNumber: number;
+  date: string; // YYYY-MM-DD
+  solution: string;
+  xp: number;
+  completedAt: string;
+}
+
 export interface UserProgressStats {
   streakCount: number;
   totalXp: number;
   level: number;
   levelTitle: string;
-  lastCompletedDate?: string;
+  streakStartDate: string; // YYYY-MM-DD
+  lastCompletedDate?: string; // YYYY-MM-DD
   completedChallengeIds: string[];
+  completedEntries?: Record<string, ChallengeCompletionEntry>;
   joinedCommunityIds: string[];
-  streakDays: { day: string; date: string; active: boolean }[];
+  streakDays?: { day: string; date: string; active: boolean }[];
+}
+
+export interface RecommendedRoleOption {
+  roleTitle: string;
+  field: string;
+  salaryRange: string;
+  demandOutlook: string;
+  whyItFits: string;
+  coreSkillsRequired: string[];
+  dayToDayOverview: string;
+  entryPathTip: string;
 }
 
 export interface CareerPathReport {
@@ -193,4 +227,14 @@ export interface CareerPathReport {
   recommendedCommunities: string[];
 }
 
-
+export interface UserWorkspaceData {
+  userId: string;
+  resumeText: string;
+  targetRoles: string[];
+  projectLinks: string[];
+  parsedProfile: CandidateProfile | null;
+  atsAnalysis: AtsAnalysis | null;
+  linkedinReview: LinkedInReview | null;
+  careerPathReport: CareerPathReport | null;
+  updatedAt: string;
+}

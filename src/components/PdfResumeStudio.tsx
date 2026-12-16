@@ -15,7 +15,6 @@ import {
   Zap,
   HelpCircle
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import { CandidateProfile, ResumeTemplateId, AtsAnalysis } from '../types';
@@ -45,6 +44,7 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
   const [isSavingCloud, setIsSavingCloud] = useState(false);
   const [cloudResumes, setCloudResumes] = useState<any[]>([]);
   const [showCloudDrawer, setShowCloudDrawer] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const documentRef = useRef<HTMLDivElement>(null);
 
@@ -76,20 +76,160 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
     }
   ];
 
-  // Download high-resolution PDF
+  // Download high-resolution PDF (converting Tailwind v4 oklch/oklab/color-mix colors to RGB for html2canvas)
   const handleDownloadPdf = async () => {
     if (!documentRef.current) return;
     setIsExporting(true);
+    setStatusNotice(null);
 
     try {
+      if (isEditing) {
+        setIsEditing(false);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
       const element = documentRef.current;
-      
+      if (!element) return;
+
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = 1;
+      colorCanvas.height = 1;
+      const colorCtx = colorCanvas.getContext('2d');
+      const colorCache = new Map<string, string>();
+
+      const resolveColorExpr = (expr: string): string => {
+        const cached = colorCache.get(expr);
+        if (cached !== undefined) return cached;
+        if (!colorCtx) return 'transparent';
+        colorCtx.fillStyle = 'rgba(0, 0, 0, 0)';
+        colorCtx.fillStyle = expr;
+        const resolved = colorCtx.fillStyle;
+        const safe =
+          resolved && !/(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(resolved)
+            ? resolved
+            : 'transparent';
+        colorCache.set(expr, safe);
+        return safe;
+      };
+
+      const replaceModernColors = (cssText: string): string => {
+        if (!cssText || !/(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(cssText)) {
+          return cssText;
+        }
+        const fnRegex = /(?:color-mix|oklch|oklab|lch|lab)\(/gi;
+        let out = '';
+        let lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = fnRegex.exec(cssText)) !== null) {
+          const start = match.index;
+          if (start < lastIndex) continue;
+          let depth = 0;
+          let i = start + match[0].length - 1;
+          for (; i < cssText.length; i++) {
+            if (cssText[i] === '(') depth++;
+            else if (cssText[i] === ')') {
+              depth--;
+              if (depth === 0) {
+                i++;
+                break;
+              }
+            }
+          }
+          if (depth === 0) {
+            out += cssText.slice(lastIndex, start);
+            out += resolveColorExpr(cssText.slice(start, i));
+            lastIndex = i;
+            fnRegex.lastIndex = i;
+          }
+        }
+        out += cssText.slice(lastIndex);
+        return out;
+      };
+
+      const colorProps = [
+        'color',
+        'backgroundColor',
+        'borderTopColor',
+        'borderRightColor',
+        'borderBottomColor',
+        'borderLeftColor',
+        'outlineColor',
+        'textDecorationColor',
+        'fill',
+        'stroke',
+      ] as const;
+
+      // Pre-compute resolved RGB colors from the live DOM before cloning
+      const liveNodes = [element, ...Array.from(element.querySelectorAll('*'))] as HTMLElement[];
+      const resolvedSnapshots = liveNodes.map((node) => {
+        const cs = window.getComputedStyle(node);
+        const snap: Record<string, string> = {};
+        for (const prop of colorProps) {
+          const val = cs[prop];
+          if (val && /(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(val)) {
+            snap[prop] = replaceModernColors(val);
+          } else if (val) {
+            snap[prop] = val;
+          }
+        }
+        if (cs.boxShadow && /(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(cs.boxShadow)) {
+          snap.boxShadow = 'none';
+        }
+        if (cs.backgroundImage && /(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(cs.backgroundImage)) {
+          snap.backgroundImage = 'none';
+        }
+        return snap;
+      });
+
       // Render canvas at 2x resolution for razor-sharp text
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
         logging: false,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#ffffff',
+        onclone: (clonedDoc, clonedEl) => {
+          // 1. Scrub Tailwind v4 oklch/oklab/color-mix tokens in cloned <style> tags
+          clonedDoc.querySelectorAll('style').forEach((styleTag) => {
+            if (styleTag.textContent) {
+              styleTag.textContent = replaceModernColors(styleTag.textContent);
+            }
+          });
+
+          // 2. Scrub external same-origin <link rel="stylesheet"> stylesheets (production builds)
+          Array.from(clonedDoc.querySelectorAll('link[rel="stylesheet"]')).forEach((linkEl) => {
+            try {
+              const sheet = (linkEl as HTMLLinkElement).sheet;
+              if (sheet && sheet.cssRules) {
+                const rawCss = Array.from(sheet.cssRules)
+                  .map((r) => r.cssText)
+                  .join('\n');
+                if (/(oklch|oklab|color-mix|\blch\(|\blab\()/i.test(rawCss)) {
+                  const replacementStyle = clonedDoc.createElement('style');
+                  replacementStyle.textContent = replaceModernColors(rawCss);
+                  linkEl.parentNode?.replaceChild(replacementStyle, linkEl);
+                }
+              }
+            } catch {
+              // Ignore cross-origin font stylesheets (e.g. Google Fonts)
+            }
+          });
+
+          // 3. Ensure root/body backgrounds don't carry oklch
+          clonedDoc.documentElement.style.backgroundColor = '#ffffff';
+          clonedDoc.documentElement.style.color = '#111827';
+          clonedDoc.body.style.backgroundColor = '#ffffff';
+          clonedDoc.body.style.color = '#111827';
+
+          // 4. Apply pre-computed standard RGB inline colors onto every node in the cloned resume
+          const clonedNodes = [clonedEl, ...Array.from(clonedEl.querySelectorAll('*'))] as HTMLElement[];
+          clonedNodes.forEach((clonedNode, idx) => {
+            const snap = resolvedSnapshots[idx];
+            if (!snap) return;
+            for (const [prop, val] of Object.entries(snap)) {
+              (clonedNode.style as any)[prop] = val;
+            }
+          });
+        },
       });
 
       const imgData = canvas.toDataURL('image/png');
@@ -128,14 +268,11 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
         }
       }
 
-      const cleanName = profile.fullName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const cleanName = (profile.fullName || 'resume').toLowerCase().replace(/[^a-z0-9]/g, '_');
       pdf.save(`${cleanName}_resume.pdf`);
-      
-      confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error generating PDF:', err);
-      // Fallback: trigger print dialog
-      window.print();
+      setStatusNotice(err?.message || 'PDF export encountered an error. You can also use the Print button to save as PDF.');
     } finally {
       setIsExporting(false);
     }
@@ -149,7 +286,7 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
   // 1-Click apply ATS optimized bullets
   const handleApplyAtsBullets = () => {
     if (!atsAnalysis?.bulletFixes || atsAnalysis.bulletFixes.length === 0) {
-      alert('No ATS optimized bullets found. Run ATS scoring in Step 3 first.');
+      setStatusNotice('No ATS optimized bullets found yet. Run an ATS Score check first.');
       return;
     }
 
@@ -174,8 +311,8 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
       experience: updatedExperience
     });
 
-    confetti({ particleCount: 40, spread: 60, origin: { y: 0.7 } });
-    alert(`Successfully injected ${appliedCount} high-impact ATS metric bullet points!`);
+    setStatusNotice(`Applied ${appliedCount} ATS metric bullet improvements into your resume.`);
+    setTimeout(() => setStatusNotice(null), 4000);
   };
 
   // Cloud Save in Firestore
@@ -195,7 +332,6 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
       });
       setSavedCloudSuccess(true);
       setTimeout(() => setSavedCloudSuccess(false), 2500);
-      confetti({ particleCount: 30, spread: 50, origin: { y: 0.8 } });
     } catch (err) {
       console.error('Error saving to cloud:', err);
     } finally {
@@ -222,6 +358,18 @@ export const PdfResumeStudio: React.FC<PdfResumeStudioProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto py-6 px-4 sm:px-6">
+      {statusNotice && (
+        <div className="mb-4 px-4 py-3 rounded-xl bg-indigo-950/60 border border-indigo-500/40 text-xs text-indigo-200 flex items-center justify-between gap-3">
+          <span>{statusNotice}</span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            className="text-indigo-300 hover:text-white font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {/* Top Banner & Control Bar */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl mb-6">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-4">

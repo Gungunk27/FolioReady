@@ -14,7 +14,6 @@ import {
   Code,
   FileDown
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { CandidateProfile, PortfolioThemeId } from '../types';
 import { PortfolioThemeView } from './PortfolioThemes';
 
@@ -24,6 +23,40 @@ interface PortfolioStudioProps {
   onOpenPublicView: () => void;
   onNavigateToPdf?: () => void;
 }
+
+const CommaTagsInput: React.FC<{
+  items: string[];
+  onChange: (items: string[]) => void;
+  className?: string;
+}> = ({ items, onChange, className }) => {
+  const [draft, setDraft] = useState((items || []).join(', '));
+  const [focused, setFocused] = useState(false);
+
+  React.useEffect(() => {
+    if (!focused) setDraft((items || []).join(', '));
+  }, [items, focused]);
+
+  const parse = (raw: string) => raw.split(',').map((s) => s.trim()).filter(Boolean);
+
+  return (
+    <input
+      type="text"
+      value={draft}
+      onFocus={() => setFocused(true)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(parse(e.target.value));
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parse(draft);
+        setDraft(parsed.join(', '));
+        onChange(parsed);
+      }}
+      className={className}
+    />
+  );
+};
 
 export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
   profile,
@@ -40,18 +73,17 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
     navigator.clipboard.writeText(window.location.href);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
-    confetti({ particleCount: 40, spread: 60, origin: { y: 0.8 } });
   };
 
   const handleExportHtml = () => {
-    confetti({ particleCount: 70, spread: 80, origin: { y: 0.6 } });
+    const safeName = profile.fullName?.trim() || 'Portfolio';
     const htmlContent = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${profile.fullName} - Portfolio</title>
-  <meta name="description" content="${profile.headline}">
+  <title>${safeName} - Portfolio</title>
+  ${profile.headline ? `<meta name="description" content="${profile.headline}">` : ''}
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -61,26 +93,24 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
   <nav class="max-w-5xl mx-auto px-6 py-6 flex items-center justify-between border-b border-slate-800">
-    <div class="font-extrabold text-xl tracking-tight text-white">${profile.fullName}</div>
-    <a href="mailto:${profile.email}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold">Contact</a>
+    <div class="font-extrabold text-xl tracking-tight text-white">${safeName}</div>
+    ${profile.email ? `<a href="mailto:${profile.email}" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold">Contact</a>` : ''}
   </nav>
 
   <header class="max-w-4xl mx-auto px-6 py-20 text-center">
-    <div class="inline-block px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-4">
-      🟢 Available for Hire • ${profile.location || 'Remote'}
-    </div>
-    <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white mb-6">${profile.fullName}</h1>
-    <p class="text-lg sm:text-xl font-medium text-indigo-300 max-w-2xl mx-auto mb-6">${profile.headline}</p>
-    <p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed mb-8">${profile.summary}</p>
+    ${profile.location ? `<div class="inline-block px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-4">${profile.location}</div>` : ''}
+    <h1 class="text-4xl sm:text-6xl font-black tracking-tight text-white mb-6">${safeName}</h1>
+    ${profile.headline ? `<p class="text-lg sm:text-xl font-medium text-indigo-300 max-w-2xl mx-auto mb-6">${profile.headline}</p>` : ''}
+    ${profile.summary ? `<p class="text-slate-400 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed mb-8">${profile.summary}</p>` : ''}
     <div class="flex justify-center gap-4">
       ${profile.github ? `<a href="${profile.github}" class="px-4 py-2 bg-slate-900 border border-slate-700 text-white text-xs font-semibold rounded-xl">GitHub</a>` : ''}
       ${profile.linkedin ? `<a href="${profile.linkedin}" class="px-4 py-2 bg-slate-900 border border-slate-700 text-white text-xs font-semibold rounded-xl">LinkedIn</a>` : ''}
-      <a href="mailto:${profile.email}" class="px-5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">Email Me</a>
+      ${profile.email ? `<a href="mailto:${profile.email}" class="px-5 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl">Email Me</a>` : ''}
     </div>
   </header>
 
-  <section class="max-w-4xl mx-auto px-6 py-12">
-    <h2 class="text-2xl font-bold mb-6 text-white">Featured Projects</h2>
+  ${(profile.projects || []).length > 0 ? `<section class="max-w-4xl mx-auto px-6 py-12">
+    <h2 class="text-2xl font-bold mb-6 text-white">Projects</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
       ${(profile.projects || []).map(p => `
         <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6">
@@ -88,36 +118,36 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
             <h3 class="font-bold text-white text-base">${p.title}</h3>
             ${p.link ? `<a href="${p.link}" target="_blank" class="text-indigo-400 text-xs">View ↗</a>` : ''}
           </div>
-          <p class="text-slate-400 text-xs mb-4 leading-relaxed">${p.description}</p>
+          ${p.description ? `<p class="text-slate-400 text-xs mb-4 leading-relaxed">${p.description}</p>` : ''}
           ${p.metrics ? `<div class="text-[11px] text-emerald-400 font-semibold mb-3">★ ${p.metrics}</div>` : ''}
-          <div class="flex flex-wrap gap-1.5">
+          ${(p.tech || []).length > 0 ? `<div class="flex flex-wrap gap-1.5">
             ${(p.tech || []).map(t => `<span class="bg-slate-800 text-slate-300 text-[10px] px-2 py-0.5 rounded">${t}</span>`).join('')}
-          </div>
+          </div>` : ''}
         </div>
       `).join('')}
     </div>
-  </section>
+  </section>` : ''}
 
-  <section class="max-w-4xl mx-auto px-6 py-12">
+  ${(profile.experience || []).length > 0 ? `<section class="max-w-4xl mx-auto px-6 py-12">
     <h2 class="text-2xl font-bold mb-6 text-white">Experience</h2>
     <div class="space-y-6">
       ${(profile.experience || []).map(exp => `
         <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-6">
           <div class="flex justify-between items-center mb-2">
             <h3 class="font-bold text-white text-base">${exp.role}</h3>
-            <span class="text-slate-400 text-xs font-mono">${exp.period}</span>
+            ${exp.period ? `<span class="text-slate-400 text-xs font-mono">${exp.period}</span>` : ''}
           </div>
-          <p class="text-indigo-400 text-xs font-semibold mb-3">${exp.company}</p>
-          <ul class="space-y-1.5 text-xs text-slate-300">
+          ${exp.company ? `<p class="text-indigo-400 text-xs font-semibold mb-3">${exp.company}</p>` : ''}
+          ${(exp.bullets || []).length > 0 ? `<ul class="space-y-1.5 text-xs text-slate-300">
             ${(exp.bullets || []).map(b => `<li class="flex items-start gap-2"><span class="text-indigo-400 font-bold">›</span><span>${b}</span></li>`).join('')}
-          </ul>
+          </ul>` : ''}
         </div>
       `).join('')}
     </div>
-  </section>
+  </section>` : ''}
 
   <footer class="max-w-4xl mx-auto px-6 py-12 text-center text-xs text-slate-600 border-t border-slate-800">
-    © ${new Date().getFullYear()} ${profile.fullName} • Generated by FolioReady
+    © ${new Date().getFullYear()} ${safeName} • Generated by FolioReady
   </footer>
 </body>
 </html>`;
@@ -126,7 +156,7 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${profile.fullName.toLowerCase().replace(/\s+/g, '-')}-portfolio.html`;
+    a.download = `${safeName.toLowerCase().replace(/\s+/g, '-')}-portfolio.html`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -203,7 +233,7 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
             className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 border border-slate-700 cursor-pointer transition-all"
           >
             <Edit3 className="w-3.5 h-3.5 text-indigo-400" />
-            <span>{isEditing ? 'Close Edit' : 'Edit Bio & Info'}</span>
+            <span>{isEditing ? 'Close Edit' : 'Edit Content'}</span>
           </button>
 
           {onNavigateToPdf && (
@@ -239,16 +269,16 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
 
       {/* Quick Edit Panel Drawer */}
       {isEditing && (
-        <div className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-6 mb-6 shadow-2xl animate-in fade-in duration-200">
-          <div className="flex items-center justify-between mb-4">
+        <div className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-6 mb-6 shadow-2xl space-y-6">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-indigo-400" />
-              <h3 className="font-bold text-sm text-white">Quick Edit Portfolio Data</h3>
+              <h3 className="font-bold text-sm text-white">Edit Full Portfolio Data</h3>
             </div>
-            <span className="text-xs text-slate-400">Edits update in real-time</span>
+            <span className="text-xs text-slate-400">Edits sync to Portfolio, PDF Resume & Cloud</span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1">Full Name</label>
               <input
@@ -267,21 +297,21 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
-            <div className="md:col-span-2">
-              <label className="block text-xs font-semibold text-slate-400 mb-1">Summary / Bio</label>
-              <textarea
-                value={profile.summary}
-                onChange={(e) => setProfile({ ...profile, summary: e.target.value })}
-                rows={3}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
-              />
-            </div>
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1">Email</label>
               <input
                 type="email"
                 value={profile.email}
                 onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Phone</label>
+              <input
+                type="text"
+                value={profile.phone}
+                onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
@@ -294,6 +324,74 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">LinkedIn URL / ID</label>
+              <input
+                type="text"
+                value={profile.linkedin}
+                onChange={(e) => setProfile({ ...profile, linkedin: e.target.value })}
+                placeholder="https://linkedin.com/in/your-id"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">GitHub URL</label>
+              <input
+                type="text"
+                value={profile.github}
+                onChange={(e) => setProfile({ ...profile, github: e.target.value })}
+                placeholder="https://github.com/your-handle"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Technical Skills (comma-separated)</label>
+              <CommaTagsInput
+                items={profile.skills?.technical || []}
+                onChange={(technical) =>
+                  setProfile({
+                    ...profile,
+                    skills: { ...profile.skills, technical },
+                  })
+                }
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Tools (comma-separated)</label>
+              <CommaTagsInput
+                items={profile.skills?.tools || []}
+                onChange={(tools) =>
+                  setProfile({
+                    ...profile,
+                    skills: { ...profile.skills, tools },
+                  })
+                }
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div className="md:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Summary / Bio</label>
+              <textarea
+                value={profile.summary}
+                onChange={(e) => setProfile({ ...profile, summary: e.target.value })}
+                rows={3}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800 text-xs text-slate-400">
+            <span>Want to edit Experience, Projects, and Education directly inside your resume layout?</span>
+            {onNavigateToPdf && (
+              <button
+                type="button"
+                onClick={onNavigateToPdf}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 font-semibold cursor-pointer"
+              >
+                Open Full Template Editor in PDF Resume
+              </button>
+            )}
           </div>
         </div>
       )}
