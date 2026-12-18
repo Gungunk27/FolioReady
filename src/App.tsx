@@ -32,6 +32,7 @@ import {
   saveWorkspaceToCloud,
 } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
+import { safeFetchJson } from './lib/safeFetchJson';
 
 export default function App() {
   const defaultSample = SAMPLE_RESUMES[0];
@@ -160,20 +161,20 @@ export default function App() {
     setAtsError(null);
     try {
       const rolesPayload = customRole ? [customRole, ...targetRoles.filter((r) => r !== customRole)] : targetRoles;
-      const res = await fetch('/api/ats/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resumeText: customResumeText,
-          targetRoles: rolesPayload,
-          targetJobDescription: jobDescription,
-          parsedData: profile,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Failed to calculate ATS score.');
-      }
+      const data = await safeFetchJson<AtsAnalysis>(
+        '/api/ats/analyze',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resumeText: customResumeText,
+            targetRoles: rolesPayload,
+            targetJobDescription: jobDescription,
+            parsedData: profile,
+          }),
+        },
+        'Failed to calculate ATS score'
+      );
       setAtsAnalysis(data);
       if (customResumeText.trim() && customResumeText !== resumeText) {
         setResumeText(customResumeText);
@@ -197,32 +198,32 @@ export default function App() {
     setIsAtsLoading(true);
     setIsLinkedinLoading(true);
     try {
-      const atsPromise = fetch('/api/ats/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resumeText: text, targetRoles: roles, parsedData }),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            setAtsAnalysis(await res.json());
-          } else {
-            const errData = await res.json().catch(() => ({}));
-            setAtsError(errData?.error || 'ATS scoring returned an error.');
-          }
+      const atsPromise = safeFetchJson<AtsAnalysis>(
+        '/api/ats/analyze',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resumeText: text, targetRoles: roles, parsedData }),
+        },
+        'ATS scoring returned an error'
+      )
+        .then((data) => setAtsAnalysis(data))
+        .catch((err: any) => {
+          console.error('ATS analysis error:', err);
+          setAtsError(err?.message || 'ATS scoring returned an error.');
         })
-        .catch((err) => console.error('ATS analysis error:', err))
         .finally(() => setIsAtsLoading(false));
 
-      const linkedinPromise = fetch('/api/linkedin/review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ parsedData, targetRoles: roles }),
-      })
-        .then(async (res) => {
-          if (res.ok) {
-            setLinkedinReview(await res.json());
-          }
-        })
+      const linkedinPromise = safeFetchJson<LinkedInReview>(
+        '/api/linkedin/review',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parsedData, targetRoles: roles }),
+        },
+        'LinkedIn review returned an error'
+      )
+        .then((data) => setLinkedinReview(data))
         .catch((err) => console.error('LinkedIn review error:', err))
         .finally(() => setIsLinkedinLoading(false));
 
@@ -265,17 +266,19 @@ export default function App() {
     setAtsError(null);
 
     try {
-      const parseRes = await fetch('/api/resume/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          resumeText,
-          projectLinks,
-          targetRoles,
-        }),
-      });
-
-      const parseJson = await parseRes.json();
+      const parseJson = await safeFetchJson<{ parsed: CandidateProfile }>(
+        '/api/resume/parse',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resumeText,
+            projectLinks,
+            targetRoles,
+          }),
+        },
+        'Failed to parse resume'
+      );
       const extractedProfile: CandidateProfile = parseJson.parsed;
       setProfile(extractedProfile);
       setAtsAnalysis(null);
@@ -309,20 +312,22 @@ export default function App() {
       setProfile(updatedProfile);
     }
     try {
-      const res = await fetch('/api/linkedin/review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          parsedData: updatedProfile,
-          targetRoles,
-          linkedinUrl: opts?.linkedinUrl ?? updatedProfile.linkedin ?? '',
-          currentHeadline: opts?.currentHeadline ?? '',
-          currentAbout: opts?.currentAbout ?? '',
-        }),
-      });
-      if (res.ok) {
-        setLinkedinReview(await res.json());
-      }
+      const reviewData = await safeFetchJson<LinkedInReview>(
+        '/api/linkedin/review',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            parsedData: updatedProfile,
+            targetRoles,
+            linkedinUrl: opts?.linkedinUrl ?? updatedProfile.linkedin ?? '',
+            currentHeadline: opts?.currentHeadline ?? '',
+            currentAbout: opts?.currentAbout ?? '',
+          }),
+        },
+        'Failed to generate LinkedIn review'
+      );
+      setLinkedinReview(reviewData);
     } catch (e) {
       console.error(e);
     } finally {

@@ -1,3 +1,5 @@
+import { safeFetchJson } from './safeFetchJson';
+
 export async function extractTextFromResumeFile(file: File): Promise<string> {
   const maxBytes = 12 * 1024 * 1024;
   if (file.size > maxBytes) {
@@ -28,20 +30,19 @@ export async function extractTextFromResumeFile(file: File): Promise<string> {
     reader.readAsDataURL(file);
   });
 
-  const response = await fetch('/api/resume/extract-file', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      fileName: file.name,
-      mimeType: file.type,
-      base64Data,
-    }),
-  });
-
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(payload?.error || `Failed to extract text from "${file.name}".`);
-  }
+  const payload = await safeFetchJson<{ text?: string }>(
+    '/api/resume/extract-file',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fileName: file.name,
+        mimeType: file.type,
+        base64Data,
+      }),
+    },
+    `Failed to extract text from "${file.name}"`
+  );
 
   if (!payload?.text || typeof payload.text !== 'string' || !payload.text.trim()) {
     throw new Error(`No readable text was found in "${file.name}".`);

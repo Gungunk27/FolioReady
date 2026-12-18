@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { INTERVIEW_QUESTION_BANK, PRESET_QUIZZES } from '../data/interviewBank';
 import { BankQuestion, QuizQuestion } from '../types';
+import { safeFetchJson } from '../lib/safeFetchJson';
 
 interface QuestionBankAndQuizzesProps {
   targetRoles?: string[];
@@ -143,16 +144,19 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
     setIsGeneratingCustom(true);
 
     try {
-      const res = await fetch('/api/quiz/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role: customRole,
-          topic: customTopic,
-          count: 5
-        })
-      });
-      const data = await res.json();
+      const data = await safeFetchJson<{ questions?: QuizQuestion[] }>(
+        '/api/quiz/generate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: customRole,
+            topic: customTopic,
+            count: 5
+          })
+        },
+        'Failed to generate custom quiz'
+      );
       if (data.questions && data.questions.length > 0) {
         setActiveQuizQuestions(data.questions);
         setSelectedQuizId('custom');

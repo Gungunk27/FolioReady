@@ -23,6 +23,7 @@ import {
   CareerPathReport,
   RecommendedRoleOption,
 } from '../types';
+import { safeFetchJson } from '../lib/safeFetchJson';
 
 interface CareerPathGeneratorProps {
   profile: CandidateProfile | null;
@@ -87,21 +88,20 @@ export const CareerPathGenerator: React.FC<CareerPathGeneratorProps> = ({
     setErrorMsg(null);
 
     try {
-      const res = await fetch('/api/career-path/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          parsedProfile: profile,
-          resumeText,
-          targetRoles: [activeRole, ...targetRoles.filter((r) => r !== activeRole)],
-          targetJobDescription: jobDescription,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Failed to generate career roadmap.');
-      }
+      const data = await safeFetchJson<CareerPathReport>(
+        '/api/career-path/generate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            parsedProfile: profile,
+            resumeText,
+            targetRoles: [activeRole, ...targetRoles.filter((r) => r !== activeRole)],
+            targetJobDescription: jobDescription,
+          }),
+        },
+        'Failed to generate career roadmap'
+      );
 
       setReport(data);
       onReportGenerated(data);
@@ -132,20 +132,19 @@ export const CareerPathGenerator: React.FC<CareerPathGeneratorProps> = ({
     setDiscoverError(null);
 
     try {
-      const res = await fetch('/api/roles/discover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          skillsAndInterests: skillsAndInterests.trim(),
-          experienceLevel,
-          resumeText,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Failed to discover roles.');
-      }
+      const data = await safeFetchJson<{ summary?: string; recommendedRoles?: RecommendedRoleOption[] }>(
+        '/api/roles/discover',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            skillsAndInterests: skillsAndInterests.trim(),
+            experienceLevel,
+            resumeText,
+          }),
+        },
+        'Failed to discover roles'
+      );
 
       setDiscoverySummary(data.summary || '');
       setDiscoveredRoles(Array.isArray(data.recommendedRoles) ? data.recommendedRoles : []);

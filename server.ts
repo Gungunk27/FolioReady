@@ -81,25 +81,47 @@ function safeParseJson<T>(rawText: string | undefined, fallback?: T): T {
   }
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function runStructuredJsonPrompt<T>(prompt: string, schema: Record<string, any>): Promise<T> {
   if (!ai) {
     throw new Error('GEMINI_API_KEY is not configured');
   }
 
   const invokeModel = async (model: string, thinkingLevel: 'low' | 'minimal') => {
-    const interaction = await ai!.interactions.create({
-      model,
-      input: prompt,
-      store: false,
-      generation_config: {
-        thinking_level: thinkingLevel,
-      },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema,
-      },
-    });
+    const interaction = await withTimeout(
+      ai!.interactions.create({
+        model,
+        input: prompt,
+        store: false,
+        generation_config: {
+          thinking_level: thinkingLevel,
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema,
+        },
+      }),
+      16000,
+      `Gemini (${model})`
+    );
     return safeParseJson<T>(interaction.output_text);
   };
 
@@ -377,22 +399,26 @@ app.post('/api/resume/extract-file', async (req, res) => {
         const ocrModel = Date.now() < hydrogenRateLimitedUntil ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
         const thinking = ocrModel === GEMINI_FALLBACK_MODEL ? 'minimal' : 'low';
         try {
-          const interaction = await ai.interactions.create({
-            model: ocrModel,
-            input: [
-              {
-                type: 'document',
-                mime_type: 'application/pdf',
-                data: base64Data,
-              },
-              {
-                type: 'text',
-                text: 'Extract all readable text from this resume PDF accurately and completely as clean plain text. Preserve sections, bullet points, metrics, dates, emails, and links. Do not add anything that is not in the PDF. Return only the extracted resume text.',
-              },
-            ],
-            generation_config: { thinking_level: thinking },
-            store: false,
-          });
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model: ocrModel,
+              input: [
+                {
+                  type: 'document',
+                  mime_type: 'application/pdf',
+                  data: base64Data,
+                },
+                {
+                  type: 'text',
+                  text: 'Extract all readable text from this resume PDF accurately and completely as clean plain text. Preserve sections, bullet points, metrics, dates, emails, and links. Do not add anything that is not in the PDF. Return only the extracted resume text.',
+                },
+              ],
+              generation_config: { thinking_level: thinking },
+              store: false,
+            }),
+            16000,
+            'PDF OCR'
+          );
           const ocrText = cleanExtractedResumeText(interaction.output_text || '');
           if (ocrText.length > extractedText.length) {
             extractedText = ocrText;
@@ -401,18 +427,22 @@ app.post('/api/resume/extract-file', async (req, res) => {
           if (isRateLimitOrQuotaError(ocrErr) && ocrModel === GEMINI_MODEL) {
             hydrogenRateLimitedUntil = Date.now() + 10 * 60 * 1000;
             try {
-              const fallbackOcr = await ai.interactions.create({
-                model: GEMINI_FALLBACK_MODEL,
-                input: [
-                  { type: 'document', mime_type: 'application/pdf', data: base64Data },
-                  {
-                    type: 'text',
-                    text: 'Extract all readable text from this resume PDF accurately as clean plain text. Return only the extracted text.',
-                  },
-                ],
-                generation_config: { thinking_level: 'minimal' },
-                store: false,
-              });
+              const fallbackOcr = await withTimeout(
+                ai.interactions.create({
+                  model: GEMINI_FALLBACK_MODEL,
+                  input: [
+                    { type: 'document', mime_type: 'application/pdf', data: base64Data },
+                    {
+                      type: 'text',
+                      text: 'Extract all readable text from this resume PDF accurately as clean plain text. Return only the extracted text.',
+                    },
+                  ],
+                  generation_config: { thinking_level: 'minimal' },
+                  store: false,
+                }),
+                16000,
+                'PDF OCR fallback'
+              );
               const ocrText = cleanExtractedResumeText(fallbackOcr.output_text || '');
               if (ocrText.length > extractedText.length) extractedText = ocrText;
             } catch (fallbackErr) {
@@ -434,12 +464,16 @@ app.post('/api/resume/extract-file', async (req, res) => {
           const docModel = Date.now() < hydrogenRateLimitedUntil ? GEMINI_FALLBACK_MODEL : GEMINI_MODEL;
           const thinking = docModel === GEMINI_FALLBACK_MODEL ? 'minimal' : 'low';
           try {
-            const interaction = await ai.interactions.create({
-              model: docModel,
-              input: `The text below was extracted from a legacy Microsoft Word (.doc) resume file. Remove only binary/metadata noise while preserving every real word, name, heading, bullet point, date, metric, email, and URL verbatim. Do not add any new information. Output plain text only:\n\n${extractedText.slice(0, 18000)}`,
-              generation_config: { thinking_level: thinking },
-              store: false,
-            });
+            const interaction = await withTimeout(
+              ai.interactions.create({
+                model: docModel,
+                input: `The text below was extracted from a legacy Microsoft Word (.doc) resume file. Remove only binary/metadata noise while preserving every real word, name, heading, bullet point, date, metric, email, and URL verbatim. Do not add any new information. Output plain text only:\n\n${extractedText.slice(0, 18000)}`,
+                generation_config: { thinking_level: thinking },
+                store: false,
+              }),
+              12000,
+              'Legacy .doc cleanup'
+            );
             const cleaned = cleanExtractedResumeText(interaction.output_text || '');
             if (cleaned.length >= 20) {
               extractedText = cleaned;
@@ -1424,6 +1458,11 @@ Perform an accurate Skill Gap Analysis comparing the candidate's current backgro
     console.warn('Using heuristic career path fallback:', error?.message || error);
     return res.json(heuristicCareerPath(parsedProfile, resumeText, targetRoles, targetJobDescription));
   }
+});
+
+// Ensure unmatched API routes always return JSON instead of HTML
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
 });
 
 // Production / Dev Vite mounting

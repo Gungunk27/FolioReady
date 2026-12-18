@@ -22,6 +22,7 @@ import {
 import { InterviewQuestionItem } from '../types';
 import { saveInterviewEvaluationToCloud } from '../lib/firebase';
 import { User } from 'firebase/auth';
+import { safeFetchJson } from '../lib/safeFetchJson';
 
 interface MockInterviewStudioProps {
   defaultRole: string;
@@ -270,19 +271,21 @@ export const MockInterviewStudio: React.FC<MockInterviewStudioProps> = ({
     setIsTimerRunning(true);
 
     try {
-      const res = await fetch('/api/interview/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role,
-          category,
-          difficulty,
-          questionIndex: sessionHistory.length + 1,
-          previousQuestions: sessionHistory.map((q) => q.question),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Failed to load interview question.');
+      const data = await safeFetchJson<any>(
+        '/api/interview/ask',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role,
+            category,
+            difficulty,
+            questionIndex: sessionHistory.length + 1,
+            previousQuestions: sessionHistory.map((q) => q.question),
+          }),
+        },
+        'Failed to load interview question'
+      );
 
       const newQ: InterviewQuestionItem = {
         id: `q-${Date.now()}`,
@@ -319,19 +322,20 @@ export const MockInterviewStudio: React.FC<MockInterviewStudioProps> = ({
     setErrorMsg(null);
 
     try {
-      const res = await fetch('/api/interview/evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: currentQuestion.question,
-          answer: userAnswer,
-          role,
-          category,
-        }),
-      });
-
-      const evaluation = await res.json();
-      if (!res.ok) throw new Error(evaluation?.error || 'Failed to evaluate answer.');
+      const evaluation = await safeFetchJson<any>(
+        '/api/interview/evaluate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            question: currentQuestion.question,
+            answer: userAnswer,
+            role,
+            category,
+          }),
+        },
+        'Failed to evaluate answer'
+      );
 
       const evaluatedItem: InterviewQuestionItem = {
         ...currentQuestion,
