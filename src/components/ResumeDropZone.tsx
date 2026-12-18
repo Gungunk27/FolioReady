@@ -25,6 +25,8 @@ interface ResumeDropZoneProps {
   onAnalyze: () => void;
   isLoading: boolean;
   onLoadSample: (sampleId: string) => void;
+  onFileLoaded?: (extractedText: string) => void;
+  onClearResume?: () => void;
 }
 
 const POPULAR_ROLES = [
@@ -47,6 +49,8 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
   onAnalyze,
   isLoading,
   onLoadSample,
+  onFileLoaded,
+  onClearResume,
 }) => {
   const [roleInput, setRoleInput] = useState('');
   const [linkInput, setLinkInput] = useState('');
@@ -108,7 +112,11 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
     setIsExtractingFile(true);
     try {
       const extracted = await extractTextFromResumeFile(file);
-      setResumeText(extracted);
+      if (onFileLoaded) {
+        onFileLoaded(extracted);
+      } else {
+        setResumeText(extracted);
+      }
     } catch (err: any) {
       setUploadedFileName(null);
       setFileNotice(err?.message || `Unable to extract text from "${file.name}". Please paste your resume text below.`);
@@ -169,7 +177,11 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setResumeText('');
+                      if (onClearResume) {
+                        onClearResume();
+                      } else {
+                        setResumeText('');
+                      }
                       setUploadedFileName(null);
                       setFileNotice(null);
                     }}
@@ -322,12 +334,23 @@ export const ResumeDropZone: React.FC<ResumeDropZoneProps> = ({
 
           {/* Project Links Box */}
           <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-            <div className="flex items-center gap-2 mb-3">
-              <FolderGit2 className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-base font-bold text-white">Project Links</h2>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <FolderGit2 className="w-5 h-5 text-indigo-400" />
+                <h2 className="text-base font-bold text-white">Project Links</h2>
+              </div>
+              {projectLinks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setProjectLinks([])}
+                  className="text-[11px] text-slate-400 hover:text-red-400 transition-colors cursor-pointer"
+                >
+                  Clear All
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-400 mb-4">
-              Add your GitHub repositories, live demo URLs, or case studies to embed them in your live portfolio.
+              Optional: Add your GitHub repositories or live demo URLs. Only links you add here (or projects written in your resume) appear in your portfolio.
             </p>
 
             <div className="flex gap-2 mb-3">

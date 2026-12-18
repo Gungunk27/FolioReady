@@ -17,44 +17,84 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { INTERVIEW_QUESTION_BANK, PRESET_QUIZZES } from '../data/interviewBank';
-import { BankQuestion, QuizQuestion } from '../types';
-import { safeFetchJson } from '../lib/safeFetchJson';
+import { BankQuestion, CandidateProfile, QuizQuestion } from '../types';
+import { isApiUnavailableError, safeFetchJson } from '../lib/safeFetchJson';
+import { clientFallbackPrepBank, clientFallbackQuiz } from '../lib/clientFallbacks';
 
 interface QuestionBankAndQuizzesProps {
   targetRoles?: string[];
+  profile?: CandidateProfile | null;
 }
 
+const FINANCE_DOMAIN_RE =
+  /(account|finance|financial|audit|tax|ifrs|gaap|vat|gst|tds|tcs|ledger|consolidation|bookkeep|reconcil|controller|payroll|sap|treasury)/i;
+
 export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
-  targetRoles = []
+  targetRoles = [],
+  profile = null,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<'bank' | 'quiz'>('bank');
-  
+
+  const profileSkillsList = [
+    ...(profile?.skills?.technical || []),
+    ...(profile?.skills?.tools || []),
+  ];
+  const profileContextStr = `${targetRoles.join(' ')} ${profile?.headline || ''} ${profile?.summary || ''} ${profileSkillsList.join(' ')}`;
+  const isFinanceProfile = FINANCE_DOMAIN_RE.test(profileContextStr);
+
+  const detectedRole =
+    targetRoles[0] ||
+    (isFinanceProfile ? 'Accountant' : '') ||
+    profile?.headline ||
+    'Full Stack Engineer';
+
   // Question Bank State
+  const [customBankQuestions, setCustomBankQuestions] = useState<BankQuestion[]>([]);
+  const [prepTopicInput, setPrepTopicInput] = useState('');
+  const [prepRoleInput, setPrepRoleInput] = useState(detectedRole);
+  const [isGeneratingPrep, setIsGeneratingPrep] = useState(false);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('All');
-  const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(INTERVIEW_QUESTION_BANK[0]?.id || null);
+  const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(
+    INTERVIEW_QUESTION_BANK[0]?.id || null
+  );
   const [masteredIds, setMasteredIds] = useState<string[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
 
   // Quiz State
-  const [selectedQuizId, setSelectedQuizId] = useState<string>(PRESET_QUIZZES[0].id);
-  const [activeQuizQuestions, setActiveQuizQuestions] = useState<QuizQuestion[]>(PRESET_QUIZZES[0].questions);
+  const defaultQuiz =
+    (isFinanceProfile ? PRESET_QUIZZES.find((q) => q.id === 'accounting-ifrs') : undefined) ||
+    PRESET_QUIZZES[0];
+  const [selectedQuizId, setSelectedQuizId] = useState<string>(defaultQuiz.id);
+  const [activeQuizQuestions, setActiveQuizQuestions] = useState<QuizQuestion[]>(defaultQuiz.questions);
   const [currentQuizIndex, setCurrentQuizIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswerSubmitted, setIsAnswerSubmitted] = useState(false);
   const [score, setScore] = useState(0);
   const [quizFinished, setQuizFinished] = useState(false);
-  
+
   // Custom Quiz Generator State
   const [customTopic, setCustomTopic] = useState('');
-  const [customRole, setCustomRole] = useState(targetRoles[0] || 'Full Stack Engineer');
+  const [customRole, setCustomRole] = useState(detectedRole);
   const [isGeneratingCustom, setIsGeneratingCustom] = useState(false);
 
   useEffect(() => {
-    if (targetRoles.length > 0) {
-      setCustomRole(targetRoles[0]);
+    setCustomRole(detectedRole);
+    setPrepRoleInput(detectedRole);
+  }, [detectedRole]);
+
+  // Auto-select relevant preset quiz when profile shifts to finance/accounting
+  useEffect(() => {
+    if (isFinanceProfile && selectedQuizId === 'react-frontend') {
+      const accQuiz = PRESET_QUIZZES.find((q) => q.id === 'accounting-ifrs');
+      if (accQuiz) {
+        setSelectedQuizId(accQuiz.id);
+        setActiveQuizQuestions(accQuiz.questions);
+        resetQuizState();
+      }
     }
-  }, [targetRoles]);
+  }, [isFinanceProfile]);
 
   // Bank Handlers
   const toggleMastered = (id: string, e: React.MouseEvent) => {
@@ -71,32 +111,97 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
     );
   };
 
-  const isRoleMatch = (roleTag: string) => {
-    if (targetRoles.length === 0) return true;
-    return targetRoles.some(r => {
-      const lowerR = r.toLowerCase();
-      const lowerTag = roleTag.toLowerCase();
-      if (lowerTag.includes('all')) return true;
-      if (lowerR.includes('frontend') && lowerTag.includes('frontend')) return true;
-      if (lowerR.includes('backend') && lowerTag.includes('backend')) return true;
-      if (lowerR.includes('full') && lowerTag.includes('full stack')) return true;
-      if (lowerR.includes('ai') || lowerR.includes('machine learning')) return true;
-      return lowerTag.includes(lowerR) || lowerR.includes(lowerTag);
-    });
+  const isRoleMatch = (q: BankQuestion) => {
+    const rolesToMatch = targetRoles.length > 0 ? targetRoles : detectedRole ? [detectedRole] : [];
+    const lowerTag = q.roleTag.toLowerCase();
+    const qText = `${q.title} ${q.question} ${q.roleTag}`.toLowerCase();
+
+    if (rolesToMatch.length === 0 && !isFinanceProfile) return true;
+
+    return (
+      rolesToMatch.some((r) => {
+        const lowerR = r.toLowerCase();
+        if (lowerTag.includes('all')) return false;
+        if (FINANCE_DOMAIN_RE.test(lowerR) && FINANCE_DOMAIN_RE.test(qText)) return true;
+        if (lowerR.includes('frontend') && lowerTag.includes('frontend')) return true;
+        if (lowerR.includes('backend') && lowerTag.includes('backend')) return true;
+        if (lowerR.includes('full') && lowerTag.includes('full stack')) return true;
+        if ((lowerR.includes('ai') || lowerR.includes('machine learning')) && /\b(ai|ml|rag|llm)\b/i.test(qText)) return true;
+        return lowerTag.includes(lowerR) || lowerR.includes(lowerTag);
+      }) ||
+      (isFinanceProfile && FINANCE_DOMAIN_RE.test(qText))
+    );
   };
 
-  const filteredQuestions = INTERVIEW_QUESTION_BANK.filter(q => {
+  const allBankQuestions = [...customBankQuestions, ...INTERVIEW_QUESTION_BANK];
+
+  // Prioritize role-matching questions first so Accountant / Finance candidates see Accountant questions right away
+  const sortedBankQuestions = [...allBankQuestions].sort((a, b) => {
+    const aMatch = isRoleMatch(a) ? 1 : 0;
+    const bMatch = isRoleMatch(b) ? 1 : 0;
+    return bMatch - aMatch;
+  });
+
+  // Auto-expand top matching question when role/domain changes
+  useEffect(() => {
+    const firstMatch = sortedBankQuestions[0];
+    if (firstMatch && (isFinanceProfile || targetRoles.length > 0)) {
+      setExpandedQuestionId(firstMatch.id);
+    }
+  }, [detectedRole, isFinanceProfile, customBankQuestions.length]);
+
+  const filteredQuestions = sortedBankQuestions.filter((q) => {
     let matchesCat = true;
     if (categoryFilter === 'Target Roles') {
-      matchesCat = isRoleMatch(q.roleTag);
+      matchesCat = isRoleMatch(q) || q.roleTag.toLowerCase().includes('all');
     } else if (categoryFilter !== 'All') {
       matchesCat = q.category === categoryFilter;
     }
-    const matchesSearch = q.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          q.question.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          q.roleTag.toLowerCase().includes(searchTerm.toLowerCase());
+    const lowerSearch = searchTerm.trim().toLowerCase();
+    const matchesSearch =
+      !lowerSearch ||
+      q.title.toLowerCase().includes(lowerSearch) ||
+      q.question.toLowerCase().includes(lowerSearch) ||
+      q.roleTag.toLowerCase().includes(lowerSearch);
     return matchesCat && matchesSearch;
   });
+
+  const handleGeneratePrepQuestions = async () => {
+    const roleToUse = prepRoleInput.trim() || detectedRole;
+    setIsGeneratingPrep(true);
+    try {
+      const data = await safeFetchJson<{ questions?: BankQuestion[] }>(
+        '/api/prep-bank/generate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: roleToUse,
+            skills: profileSkillsList,
+            topic: prepTopicInput.trim(),
+            count: 4,
+          }),
+        },
+        'Failed to generate tailored Prep Bank questions'
+      );
+      if (data?.questions && data.questions.length > 0) {
+        setCustomBankQuestions((prev) => [...data.questions!, ...prev]);
+        setExpandedQuestionId(data.questions[0].id);
+        setCategoryFilter('All');
+      }
+    } catch (err) {
+      if (isApiUnavailableError(err)) {
+        const localQs = clientFallbackPrepBank(roleToUse, profileSkillsList, prepTopicInput.trim());
+        setCustomBankQuestions((prev) => [...localQs, ...prev]);
+        if (localQs[0]) setExpandedQuestionId(localQs[0].id);
+        setCategoryFilter('All');
+      } else {
+        console.error('Error generating prep bank questions:', err);
+      }
+    } finally {
+      setIsGeneratingPrep(false);
+    }
+  };
 
   // Quiz Handlers
   const handleSelectQuiz = (quizId: string) => {
@@ -163,7 +268,14 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
         resetQuizState();
       }
     } catch (err) {
-      console.error('Error generating custom quiz:', err);
+      if (isApiUnavailableError(err)) {
+        const fallback = clientFallbackQuiz(customRole, customTopic);
+        setActiveQuizQuestions(fallback.questions);
+        setSelectedQuizId('custom');
+        resetQuizState();
+      } else {
+        console.error('Error generating custom quiz:', err);
+      }
     } finally {
       setIsGeneratingCustom(false);
     }
@@ -193,7 +305,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Prep Bank ({INTERVIEW_QUESTION_BANK.length})</span>
+            <span>Prep Bank ({allBankQuestions.length})</span>
           </button>
 
           <button
@@ -213,6 +325,58 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
       {/* VIEW 1: PREP BANK */}
       {activeSubTab === 'bank' && (
         <div className="space-y-6">
+          {/* Tailor Prep Bank Generator */}
+          <div className="bg-slate-900/90 border border-indigo-500/30 rounded-2xl p-4 sm:p-5 shadow-xl">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="max-w-xl">
+                <div className="flex items-center gap-2 mb-1">
+                  <Sparkles className="w-4 h-4 text-indigo-400" />
+                  <h2 className="text-sm font-bold text-white">
+                    Tailor Prep Bank to Your Role & Resume Skills
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-400">
+                  Generate custom interview questions, model STAR answers, and red flags for any profession (e.g., Accountant, Tax & Audit, Financial Analyst, Software Engineer).
+                </p>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                <input
+                  type="text"
+                  value={prepRoleInput}
+                  onChange={(e) => setPrepRoleInput(e.target.value)}
+                  placeholder="Role (e.g. Accountant)"
+                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 sm:w-44"
+                />
+                <input
+                  type="text"
+                  value={prepTopicInput}
+                  onChange={(e) => setPrepTopicInput(e.target.value)}
+                  placeholder={isFinanceProfile ? 'Optional topic (e.g. UAE VAT, IFRS)' : 'Optional focus topic'}
+                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 sm:w-52"
+                />
+                <button
+                  type="button"
+                  onClick={handleGeneratePrepQuestions}
+                  disabled={isGeneratingPrep}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 shrink-0 transition-all"
+                >
+                  {isGeneratingPrep ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <span>Generating...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>Generate Questions</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Search & Filter Toolbar */}
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="relative w-full md:w-80">
@@ -228,7 +392,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
 
             {/* Category Pills */}
             <div className="flex flex-wrap gap-1.5 w-full md:w-auto">
-              {['All', ...(targetRoles.length > 0 ? ['Target Roles'] : []), 'Technical', 'System Design', 'Behavioral', 'Leadership'].map((cat) => (
+              {['All', ...((targetRoles.length > 0 || isFinanceProfile) ? ['Target Roles'] : []), 'Technical', 'System Design', 'Behavioral', 'Leadership'].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setCategoryFilter(cat)}
@@ -238,7 +402,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
                       : 'bg-slate-950 text-slate-400 hover:text-slate-200 border border-slate-800'
                   }`}
                 >
-                  {cat === 'Target Roles' ? `🎯 ${targetRoles[0] || 'My Roles'}` : cat}
+                  {cat === 'Target Roles' ? `For ${detectedRole}` : cat}
                 </button>
               ))}
             </div>
@@ -420,7 +584,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
                 <h3 className="text-sm font-bold text-white">Generate Custom AI Quiz</h3>
               </div>
               <p className="text-xs text-slate-400 mb-4">
-                Want to test a specific framework or domain? Gemini will generate a 5-question technical quiz tailored to you.
+                Want to test a specific skill or standard? Generate a 5-question quiz tailored to your role.
               </p>
 
               <div className="space-y-3">
@@ -430,7 +594,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
                     type="text"
                     value={customTopic}
                     onChange={(e) => setCustomTopic(e.target.value)}
-                    placeholder="e.g. Next.js 15, Docker, Kubernetes, SQL Indexing"
+                    placeholder={isFinanceProfile ? 'e.g. IFRS, UAE VAT, Group Consolidation, Power BI' : 'e.g. Financial Reporting, React, SQL, Audit'}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
@@ -441,7 +605,7 @@ export const QuestionBankAndQuizzes: React.FC<QuestionBankAndQuizzesProps> = ({
                     type="text"
                     value={customRole}
                     onChange={(e) => setCustomRole(e.target.value)}
-                    placeholder="e.g. Senior Frontend Engineer"
+                    placeholder="e.g. Accountant"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
                   />
                 </div>

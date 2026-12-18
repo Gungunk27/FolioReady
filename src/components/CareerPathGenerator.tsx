@@ -23,7 +23,8 @@ import {
   CareerPathReport,
   RecommendedRoleOption,
 } from '../types';
-import { safeFetchJson } from '../lib/safeFetchJson';
+import { isApiUnavailableError, safeFetchJson } from '../lib/safeFetchJson';
+import { clientFallbackCareerPath, clientFallbackDiscoverRoles } from '../lib/clientFallbacks';
 
 interface CareerPathGeneratorProps {
   profile: CandidateProfile | null;
@@ -106,8 +107,19 @@ export const CareerPathGenerator: React.FC<CareerPathGeneratorProps> = ({
       setReport(data);
       onReportGenerated(data);
     } catch (err: any) {
-      console.error('Error generating career path:', err);
-      setErrorMsg(err?.message || 'Unable to analyze discrepancies right now. Please try again.');
+      if (isApiUnavailableError(err)) {
+        const fallback = clientFallbackCareerPath(
+          profile,
+          resumeText,
+          [activeRole, ...targetRoles.filter((r) => r !== activeRole)],
+          jobDescription
+        );
+        setReport(fallback);
+        onReportGenerated(fallback);
+      } else {
+        console.error('Error generating career path:', err);
+        setErrorMsg(err?.message || 'Unable to analyze discrepancies right now. Please try again.');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -149,8 +161,14 @@ export const CareerPathGenerator: React.FC<CareerPathGeneratorProps> = ({
       setDiscoverySummary(data.summary || '');
       setDiscoveredRoles(Array.isArray(data.recommendedRoles) ? data.recommendedRoles : []);
     } catch (err: any) {
-      console.error('Error discovering roles:', err);
-      setDiscoverError(err?.message || 'Could not analyze roles right now. Please retry.');
+      if (isApiUnavailableError(err)) {
+        const fallback = clientFallbackDiscoverRoles(skillsAndInterests.trim(), experienceLevel, resumeText);
+        setDiscoverySummary(fallback.summary);
+        setDiscoveredRoles(fallback.recommendedRoles);
+      } else {
+        console.error('Error discovering roles:', err);
+        setDiscoverError(err?.message || 'Could not analyze roles right now. Please retry.');
+      }
     } finally {
       setIsDiscovering(false);
     }

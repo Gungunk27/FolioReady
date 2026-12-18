@@ -22,7 +22,11 @@ import {
 import { InterviewQuestionItem } from '../types';
 import { saveInterviewEvaluationToCloud } from '../lib/firebase';
 import { User } from 'firebase/auth';
-import { safeFetchJson } from '../lib/safeFetchJson';
+import { isApiUnavailableError, safeFetchJson } from '../lib/safeFetchJson';
+import {
+  clientFallbackInterviewEvaluation,
+  clientFallbackInterviewQuestion,
+} from '../lib/clientFallbacks';
 
 interface MockInterviewStudioProps {
   defaultRole: string;
@@ -301,9 +305,23 @@ export const MockInterviewStudio: React.FC<MockInterviewStudioProps> = ({
         startSpeakingQuestion(newQ.question);
       }
     } catch (err: any) {
-      console.error('Error fetching question:', err);
-      setErrorMsg(err?.message || 'Unable to generate question. Please retry.');
-      setIsTimerRunning(false);
+      if (isApiUnavailableError(err)) {
+        const fallbackData = clientFallbackInterviewQuestion(role, category, difficulty);
+        const newQ: InterviewQuestionItem = {
+          id: `q-${Date.now()}`,
+          question: fallbackData.question,
+          role: fallbackData.role,
+          category: fallbackData.category,
+          difficulty: fallbackData.difficulty,
+          tip: fallbackData.tip,
+        };
+        setCurrentQuestion(newQ);
+        if (autoSpeakOnLoad) startSpeakingQuestion(newQ.question);
+      } else {
+        console.error('Error fetching question:', err);
+        setErrorMsg(err?.message || 'Unable to generate question. Please retry.');
+        setIsTimerRunning(false);
+      }
     } finally {
       setIsLoadingQuestion(false);
     }
@@ -356,8 +374,27 @@ export const MockInterviewStudio: React.FC<MockInterviewStudioProps> = ({
         score: evaluation.score,
       });
     } catch (err: any) {
-      console.error('Error evaluating answer:', err);
-      setErrorMsg(err?.message || 'Failed to score your answer. Please retry.');
+      if (isApiUnavailableError(err)) {
+        const evaluation = clientFallbackInterviewEvaluation(userAnswer, role);
+        const evaluatedItem: InterviewQuestionItem = {
+          ...currentQuestion,
+          userAnswer,
+          evaluation,
+        };
+        setCurrentQuestion(evaluatedItem);
+        setSessionHistory((prev) => [evaluatedItem, ...prev]);
+        await saveInterviewEvaluationToCloud(currentUser.uid, currentQuestion.id, {
+          role,
+          category,
+          difficulty,
+          question: currentQuestion.question,
+          userAnswer,
+          score: evaluation.score,
+        });
+      } else {
+        console.error('Error evaluating answer:', err);
+        setErrorMsg(err?.message || 'Failed to score your answer. Please retry.');
+      }
     } finally {
       setIsEvaluating(false);
     }

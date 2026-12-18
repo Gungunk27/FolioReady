@@ -32,7 +32,12 @@ import {
   saveWorkspaceToCloud,
 } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { safeFetchJson } from './lib/safeFetchJson';
+import { isApiUnavailableError, safeFetchJson } from './lib/safeFetchJson';
+import {
+  clientFallbackAtsScore,
+  clientFallbackLinkedinReview,
+  clientFallbackParseResume,
+} from './lib/clientFallbacks';
 
 export default function App() {
   const defaultSample = SAMPLE_RESUMES[0];
@@ -60,6 +65,20 @@ export default function App() {
 
   const saveTimeoutRef = useRef<any>(null);
 
+  const sampleLinkSet = new Set(
+    SAMPLE_RESUMES.flatMap((s) => s.projectLinks.map((l) => l.trim().toLowerCase()))
+  );
+  const isSampleText = (text: string) =>
+    SAMPLE_RESUMES.some((s) => s.resumeText.trim() === text.trim());
+  const stripSampleLinks = (links: string[]) =>
+    links.filter((l) => !sampleLinkSet.has(l.trim().toLowerCase()));
+  const matchesAnySampleRoles = (roles: string[]) =>
+    SAMPLE_RESUMES.some(
+      (s) =>
+        s.targetRoles.length === roles.length &&
+        s.targetRoles.every((r, idx) => r === roles[idx])
+    );
+
   // Firebase Auth Readiness Gate
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -83,14 +102,18 @@ export default function App() {
         if (cancelled) return;
 
         if (cloud) {
-          if (cloud.resumeText) setResumeText(cloud.resumeText);
+          const loadedText = cloud.resumeText || '';
+          const usingSample = loadedText ? isSampleText(loadedText) : false;
+          if (loadedText) setResumeText(loadedText);
           if (Array.isArray(cloud.targetRoles) && cloud.targetRoles.length > 0) {
             setTargetRoles(cloud.targetRoles);
           }
           if (Array.isArray(cloud.projectLinks)) {
-            setProjectLinks(cloud.projectLinks);
+            setProjectLinks(usingSample ? cloud.projectLinks : stripSampleLinks(cloud.projectLinks));
           }
-          if (cloud.parsedProfile) setProfile(cloud.parsedProfile);
+          if (cloud.parsedProfile) {
+            setProfile(cloud.parsedProfile);
+          }
           if (cloud.atsAnalysis) setAtsAnalysis(cloud.atsAnalysis);
           if (cloud.linkedinReview) setLinkedinReview(cloud.linkedinReview);
           if (cloud.careerPathReport) setCareerPathReport(cloud.careerPathReport);
@@ -159,8 +182,8 @@ export default function App() {
   ) => {
     setIsAtsLoading(true);
     setAtsError(null);
+    const rolesPayload = customRole ? [customRole, ...targetRoles.filter((r) => r !== customRole)] : targetRoles;
     try {
-      const rolesPayload = customRole ? [customRole, ...targetRoles.filter((r) => r !== customRole)] : targetRoles;
       const data = await safeFetchJson<AtsAnalysis>(
         '/api/ats/analyze',
         {
@@ -183,8 +206,17 @@ export default function App() {
         setTargetRoles((prev) => [customRole.trim(), ...prev]);
       }
     } catch (err: any) {
-      console.error('ATS request error:', err);
-      setAtsError(err?.message || 'Unable to compute ATS score. Please try again.');
+      if (isApiUnavailableError(err)) {
+        const fallback = clientFallbackAtsScore(customResumeText, rolesPayload, jobDescription, profile);
+        setAtsAnalysis(fallback);
+        if (customResumeText.trim() && customResumeText !== resumeText) setResumeText(customResumeText);
+        if (customRole.trim() && !targetRoles.includes(customRole.trim())) {
+          setTargetRoles((prev) => [customRole.trim(), ...prev]);
+        }
+      } else {
+        console.error('ATS request error:', err);
+        setAtsError(err?.message || 'Unable to compute ATS score. Please try again.');
+      }
     } finally {
       setIsAtsLoading(false);
     }
@@ -209,8 +241,12 @@ export default function App() {
       )
         .then((data) => setAtsAnalysis(data))
         .catch((err: any) => {
-          console.error('ATS analysis error:', err);
-          setAtsError(err?.message || 'ATS scoring returned an error.');
+          if (isApiUnavailableError(err)) {
+            setAtsAnalysis(clientFallbackAtsScore(text, roles, '', parsedData));
+          } else {
+            console.error('ATS analysis error:', err);
+            setAtsError(err?.message || 'ATS scoring returned an error.');
+          }
         })
         .finally(() => setIsAtsLoading(false));
 
@@ -224,7 +260,13 @@ export default function App() {
         'LinkedIn review returned an error'
       )
         .then((data) => setLinkedinReview(data))
-        .catch((err) => console.error('LinkedIn review error:', err))
+        .catch((err) => {
+          if (isApiUnavailableError(err)) {
+            setLinkedinReview(clientFallbackLinkedinReview(parsedData, roles));
+          } else {
+            console.error('LinkedIn review error:', err);
+          }
+        })
         .finally(() => setIsLinkedinLoading(false));
 
       await Promise.all([atsPromise, linkedinPromise]);
@@ -260,10 +302,46 @@ export default function App() {
     setCareerPathReport(null);
   };
 
+  const handleResumeTextChange = (nextText: string) => {
+    const wasSample = isSampleText(resumeText);
+    const willBeSample = isSampleText(nextText);
+    setResumeText(nextText);
+    if (wasSample && !willBeSample) {
+      setProjectLinks((prev) => stripSampleLinks(prev));
+      setTargetRoles((prev) => (matchesAnySampleRoles(prev) ? [] : prev));
+    }
+  };
+
+  const handleFileLoaded = (extractedText: string) => {
+    setResumeText(extractedText);
+    setProjectLinks((prev) => stripSampleLinks(prev));
+    setTargetRoles((prev) => (matchesAnySampleRoles(prev) ? [] : prev));
+    setAtsAnalysis(null);
+    setLinkedinReview(null);
+    setCareerPathReport(null);
+  };
+
+  const handleClearResume = () => {
+    setResumeText('');
+    setProjectLinks((prev) => stripSampleLinks(prev));
+    setTargetRoles((prev) => (matchesAnySampleRoles(prev) ? [] : prev));
+    setProfile(null);
+    setAtsAnalysis(null);
+    setLinkedinReview(null);
+    setCareerPathReport(null);
+  };
+
   const handleAnalyzeResume = async () => {
     if (!resumeText.trim()) return;
     setIsLoading(true);
     setAtsError(null);
+
+    const effectiveProjectLinks = isSampleText(resumeText)
+      ? projectLinks
+      : stripSampleLinks(projectLinks);
+    if (effectiveProjectLinks.length !== projectLinks.length) {
+      setProjectLinks(effectiveProjectLinks);
+    }
 
     try {
       const parseJson = await safeFetchJson<{ parsed: CandidateProfile }>(
@@ -273,7 +351,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             resumeText,
-            projectLinks,
+            projectLinks: effectiveProjectLinks,
             targetRoles,
           }),
         },
@@ -291,9 +369,20 @@ export default function App() {
 
       // Compute ATS & LinkedIn review concurrently in the background
       void generateInitialAnalysis(resumeText, targetRoles, extractedProfile);
-    } catch (err) {
-      console.error('Error during resume parsing:', err);
-      setIsLoading(false);
+    } catch (err: any) {
+      if (isApiUnavailableError(err)) {
+        const extractedProfile = clientFallbackParseResume(resumeText, effectiveProjectLinks, targetRoles);
+        setProfile(extractedProfile);
+        setAtsAnalysis(null);
+        setLinkedinReview(null);
+        setCareerPathReport(null);
+        setIsLoading(false);
+        setActiveTab('portfolio');
+        void generateInitialAnalysis(resumeText, targetRoles, extractedProfile);
+      } else {
+        console.error('Error during resume parsing:', err);
+        setIsLoading(false);
+      }
     }
   };
 
@@ -328,8 +417,18 @@ export default function App() {
         'Failed to generate LinkedIn review'
       );
       setLinkedinReview(reviewData);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      if (isApiUnavailableError(e)) {
+        setLinkedinReview(
+          clientFallbackLinkedinReview(
+            updatedProfile,
+            targetRoles,
+            opts?.linkedinUrl ?? updatedProfile.linkedin ?? ''
+          )
+        );
+      } else {
+        console.error(e);
+      }
     } finally {
       setIsLinkedinLoading(false);
     }
@@ -373,7 +472,7 @@ export default function App() {
         {activeTab === 'intake' && (
           <ResumeDropZone
             resumeText={resumeText}
-            setResumeText={setResumeText}
+            setResumeText={handleResumeTextChange}
             targetRoles={targetRoles}
             setTargetRoles={setTargetRoles}
             projectLinks={projectLinks}
@@ -381,6 +480,8 @@ export default function App() {
             onAnalyze={handleAnalyzeResume}
             isLoading={isLoading}
             onLoadSample={handleLoadSample}
+            onFileLoaded={handleFileLoaded}
+            onClearResume={handleClearResume}
           />
         )}
 
@@ -446,7 +547,9 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'quiz' && <QuestionBankAndQuizzes targetRoles={targetRoles} />}
+        {activeTab === 'quiz' && (
+          <QuestionBankAndQuizzes targetRoles={targetRoles} profile={profile} />
+        )}
 
         {activeTab === 'community' && (
           <CommunityAndChallenges

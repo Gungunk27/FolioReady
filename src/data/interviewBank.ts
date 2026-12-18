@@ -166,6 +166,153 @@ export const INTERVIEW_QUESTION_BANK: BankQuestion[] = [
       'Complaining about previous engineers’ code without taking ownership',
       'Inability to link engineering quality to user or business outcomes'
     ]
+  },
+  {
+    id: 'acc-1',
+    title: 'Month-End & Year-End Closing Process and Balance Sheet Substantiation',
+    category: 'Technical',
+    roleTag: 'Accountant / Finance',
+    difficulty: 'Mid',
+    question: 'Walk me through your end-to-end month-end and year-end closing checklist. How do you perform balance sheet substantiation and catch cut-off errors before publishing financial statements?',
+    whatInterviewersLookFor: 'Structured close discipline (accruals, prepayments, fixed asset depreciation, bank/AP/AR sub-ledger tie-out), IFRS cut-off testing, and zero unverified suspense balances.',
+    keyPoints: [
+      'Lock sub-ledgers (AP, AR, Inventory, Payroll) and reconcile control accounts to the General Ledger.',
+      'Post recurring accruals, deferred revenue/prepayment amortizations, and fixed asset depreciation runs.',
+      'Perform bank reconciliations and clear aging reconciling items or suspense accounts.',
+      'Substantiate every balance sheet line with supporting schedules and run variance/flux analysis against prior periods and budget.'
+    ],
+    sampleStarAnswer: 'I follow a T+5 structured close calendar. First, we enforce cut-off on Day 1 by locking operational sub-ledgers (AP, AR, payroll, and fixed assets) and reconciling every control account back to the trial balance. Next, I review open POs and GRNs to book unbilled accruals, amortize prepaid expenses, and run monthly depreciation schedules. For balance sheet substantiation, every asset and liability account must have a signed-off supporting schedule—such as bank reconciliations, aged debtors/creditors, and tax payable tie-outs—with no unexplained suspense balances. Finally, I run a P&L and balance sheet flux analysis (flagging variances over 5% or threshold) before issuing the final IFRS management pack.',
+    redFlags: [
+      'Reconciling only bank accounts while leaving AP/AR or accrual accounts unsubstantiated',
+      'Ignoring period cut-off for unbilled revenue or goods received not invoiced (GRNI)',
+      'Leaving unexplained balances sitting in suspense or clearing accounts across closes'
+    ]
+  },
+  {
+    id: 'acc-2',
+    title: 'Group Accounting, Multi-Entity Consolidation & Elimination Entries',
+    category: 'Technical',
+    roleTag: 'Accountant / Group Reporting',
+    difficulty: 'Senior',
+    question: 'How do you handle multi-entity financial consolidation under IFRS? What intercompany reconciliations and elimination entries must be posted before finalizing group statements?',
+    whatInterviewersLookFor: 'Practical mastery of intercompany matching (AR/AP, loans, management fees, dividends), unrealized profit elimination in inventory/fixed assets, and FX translation.',
+    keyPoints: [
+      'Align chart of accounts and reporting period cut-offs across all subsidiaries and branches.',
+      'Reconcile intercompany balances (Intercompany AR vs AP, due-to/due-from, intercompany revenue/expense) to zero net difference before consolidation.',
+      'Eliminate intercompany sales, unrealized profit in closing inventory/fixed assets, intercompany dividends, and parent investment against subsidiary equity (recognizing goodwill and NCI).',
+      'Translate foreign subsidiary statements using closing rate for balance sheet and average rate for P&L (OCI translation reserve).'
+    ],
+    sampleStarAnswer: 'Before consolidating multi-entity financials, I standardize the chart of accounts and enforce a strict intercompany cut-off matrix so every entity agrees on balances by Day 2 of close. We match intercompany receivables against payables, loans, and management fee recharges—resolving FX timing or goods-in-transit differences early. During consolidation, I post elimination entries to remove 100% of intercompany revenue and COGS, eliminate unrealized profit sitting in closing inventory or transferred fixed assets, and offset parent investment against subsidiary share capital and pre-acquisition reserves. For foreign branches, assets and liabilities translate at the closing spot rate, income and expenses at the period average rate, with translation differences captured in Other Comprehensive Income.',
+    redFlags: [
+      'Only eliminating intercompany AR/AP while forgetting unrealized profit in closing inventory',
+      'Ignoring non-controlling interest (NCI) or goodwill when consolidating partially owned subsidiaries',
+      'Using the same exchange rate indiscriminately for equity, balance sheet, and P&L'
+    ]
+  },
+  {
+    id: 'acc-3',
+    title: 'UAE VAT, Corporate Tax, Transfer Pricing & DTAA Compliance',
+    category: 'Technical',
+    roleTag: 'Accountant / Tax & Audit',
+    difficulty: 'Mid',
+    question: 'Explain how you ensure compliance across UAE VAT returns, UAE Corporate Tax (including Transfer Pricing), and cross-border withholding/DTAA assessments.',
+    whatInterviewersLookFor: 'Accuracy on UAE VAT categories (standard 5%, zero-rated, exempt, reverse charge), UAE Corporate Tax 0%/9% threshold & non-deductible adjustments, and arm’s-length Transfer Pricing documentation.',
+    keyPoints: [
+      'UAE VAT: Differentiate 5% standard-rated, 0% zero-rated (e.g., exports outside GCC, qualifying international transport), and exempt supplies (impacting input tax recovery/apportionment).',
+      'Apply Reverse Charge Mechanism (RCM) properly on imported services and verify valid TRNs on tax invoices.',
+      'UAE Corporate Tax: Reconcile accounting profit to taxable income (adjusting non-deductible entertainment, unrealized gains/losses, exempt dividends/participations, and 30% EBITDA net interest limitation).',
+      'Transfer Pricing & DTAA: Benchmark related-party transactions using arm’s-length principle and maintain Tax Residency Certificates for Double Taxation Avoidance relief.'
+    ],
+    sampleStarAnswer: 'For UAE VAT compliance, I maintain GL tax-code mapping that separates 5% standard-rated, 0% zero-rated, out-of-scope, and exempt transactions, and I reconcile Box 1–12 of the FTA return back to the trial balance every quarter. Special attention goes to imported services under the Reverse Charge Mechanism and ensuring input VAT is blocked on non-recoverable expenses like employee entertainment or non-business motor vehicles. For UAE Corporate Tax, I start from IFRS net profit and prepare a tax computation schedule adding back disallowable items, applying the 50% entertainment cap and interest deduction limits, and validating arm’s-length pricing with related parties alongside valid Tax Residency Certificates when claiming DTAA benefits.',
+    redFlags: [
+      'Confusing zero-rated supplies (input VAT recoverable) with exempt supplies (input VAT blocked)',
+      'Forgetting Reverse Charge Mechanism accounting on cross-border software or consulting invoices',
+      'Treating IFRS accounting profit as taxable profit without statutory adjustments'
+    ]
+  },
+  {
+    id: 'acc-4',
+    title: 'Cash Flow Statement Preparation & Financial Statement Analysis',
+    category: 'Technical',
+    roleTag: 'Accountant / Financial Analyst',
+    difficulty: 'Mid',
+    question: 'Walk through building a Cash Flow Statement using the indirect method under IAS 7. Why might a profitable company still face a severe cash crunch?',
+    whatInterviewersLookFor: 'Clear command of Operating, Investing, and Financing cash flows, non-cash add-backs, working capital movements, and distinguishing accrual profit from liquidity.',
+    keyPoints: [
+      'Start with Profit Before Tax/Net Income, add back non-cash charges (depreciation, amortization, provisions, unrealized FX, loss on asset disposal).',
+      'Adjust for working capital changes: increases in AR/Inventory consume cash; increases in AP/Accruals generate cash.',
+      'Separate Investing cash flows (CapEx, acquisitions, asset sale proceeds) and Financing cash flows (debt drawdowns/repayments, dividends, lease principal under IFRS 16).',
+      'Explain profit vs cash divergence: aggressive revenue recognition/slow AR collections, inventory buildup, heavy CapEx, or debt repayments.'
+    ],
+    sampleStarAnswer: 'Under the IAS 7 indirect method, Operating Cash Flow begins with net profit, adds back non-cash items like depreciation, amortization, and bad-debt provisions, removes investing/financing gains such as profit on fixed-asset sales, and adjusts for working capital movements—subtracting increases in receivables and inventory while adding increases in payables. Next, Investing captures cash spent on CapEx or earned from disposals, and Financing reflects loan inflows, repayments, lease liability principal payments, and dividends. A business can report strong net profit yet suffer a cash crunch if cash is tied up in lengthening DSO (slow customer collections), bloated inventory, high upfront CapEx, or front-loaded debt service.',
+    redFlags: [
+      'Adding increases in Accounts Receivable instead of subtracting them',
+      'Misclassifying fixed-asset CapEx or loan principal repayments inside Operating Cash Flow',
+      'Not reconciling ending cash & cash equivalents back to the balance sheet'
+    ]
+  },
+  {
+    id: 'acc-5',
+    title: 'Statutory Audit, Internal Controls & Audit Documentation Readiness',
+    category: 'Leadership',
+    roleTag: 'Accountant / Audit',
+    difficulty: 'Mid',
+    question: 'How do you coordinate a smooth statutory or internal audit and design strong internal controls around financial reporting?',
+    whatInterviewersLookFor: 'Proactive PBC (Prepared-By-Client) management, Segregation of Duties (SoD), 3-way matching, approval matrices, and clear audit trail documentation.',
+    keyPoints: [
+      'Establish Segregation of Duties (separating invoice entry, payment approval, and bank reconciliation).',
+      'Enforce 3-way matching (PO, Goods Receipt Note, Vendor Invoice) before AP payment release.',
+      'Maintain audit-ready PBC folders linking every lead schedule directly to trial balance codes and supporting vouchers.',
+      'Address audit observations quickly with root-cause control fixes rather than one-off journal patches.'
+    ],
+    sampleStarAnswer: 'To keep audits smooth year-round, I embed audit readiness into monthly close rather than scrambling at year-end. Every balance sheet reconciliation and material journal entry includes dual sign-off, rationale, and attached source documents indexed by GL code. On internal controls, we enforce Segregation of Duties—the person creating a vendor or entering an invoice cannot authorize bank payments or perform the bank reconciliation—and apply automated 3-way matching in AP. During statutory and tax audits, I own the PBC tracker, pre-validate sample invoices and cut-off evidence before uploading, and hold twice-weekly status check-ins with the audit manager to close queries quickly with zero qualified adjustments.',
+    redFlags: [
+      'Allowing the same team member to enter vendors, approve payments, and reconcile the bank',
+      'Scrambling to recreate working papers from scratch months after transactions occurred',
+      'Posting manual top-side adjustments without supporting documentation or reviewer approval'
+    ]
+  },
+  {
+    id: 'acc-6',
+    title: 'Automating Accounting Workflows with Power Query, Power Pivot & Power BI',
+    category: 'Technical',
+    roleTag: 'Accountant / Financial Analyst',
+    difficulty: 'Mid',
+    question: 'How have you used Advanced Excel, Power Query, Power Pivot, or Power BI to streamline reconciliations, management reporting, or multi-entity financial analysis?',
+    whatInterviewersLookFor: 'Hands-on ability to replace error-prone manual VLOOKUP/copy-paste sheets with repeatable ETL pipelines, DAX measures, and auditable reconciliation workbooks.',
+    keyPoints: [
+      'Power Query: Automate ingestion and cleaning of raw ERP trial balances, bank statements, and intercompany dumps without manual copy-paste.',
+      'Power Pivot & DAX: Build star-schema relationships across Chart of Accounts, Cost Centers, and Entities with dynamic YTD, MoM, and variance measures.',
+      'Reconciliation controls: Add automated checksums so debits equal credits and trial balance totals tie back 100% to ERP exports.',
+      'Power BI: Deliver interactive P&L, cash flow, and AR/AP aging dashboards for management.'
+    ],
+    sampleStarAnswer: 'Previously, our monthly multi-branch consolidation required manually combining six ERP exports with fragile nested VLOOKUPs, taking nearly two days. I rebuilt the workflow using Power Query to ingest all entity trial balances automatically, standardize account codes, and flag unmapped GL accounts through an exception check. Using Power Pivot and DAX measures, I linked the normalized general ledger to a standardized mapping table and budget model, automatically generating group P&L, balance sheet, and branch variance views in Power BI. Close reporting time dropped from 2 days to 20 minutes with a built-in trial balance checksum ensuring zero rounding or copy-paste errors.',
+    redFlags: [
+      'Relying purely on hard-coded numbers and manual copy-paste across spreadsheets',
+      'No tie-out checksum verifying transformed output matches raw ERP trial balance',
+      'Confusing visual formatting with auditable data integrity'
+    ]
+  },
+  {
+    id: 'acc-7',
+    title: 'Resolving a Material Intercompany or Reconciliation Discrepancy Under Deadline (STAR)',
+    category: 'Behavioral',
+    roleTag: 'Accountant / Finance',
+    difficulty: 'Mid',
+    question: 'Tell me about a time you discovered a significant accounting discrepancy or reconciliation variance right before a reporting or audit deadline. How did you investigate and resolve it?',
+    whatInterviewersLookFor: 'Calm forensic triage, structured drill-down into source entries, stakeholder coordination, and implementing preventive controls.',
+    keyPoints: [
+      'Situation: Specific reporting/audit deadline and exact nature of the variance.',
+      'Task: Your ownership in isolating root cause without delaying the close.',
+      'Action: Systematic check of cut-off dates, duplicate postings, FX rates, or sub-ledger mapping.',
+      'Result: Variance reconciled cleanly, timely submission achieved, and a permanent check added.'
+    ],
+    sampleStarAnswer: 'Situation: Two days before our group quarterly consolidation sign-off, an intercompany balance between two subsidiaries showed an unexplained variance of AED 185,000.\n\nTask: I needed to trace the exact source of the variance and align both entities before statutory reporting lock.\n\nAction: Rather than forcing an arbitrary write-off, I exported both entities’ intercompany ledgers into Excel Power Query and ran an automated match by invoice number and amount. I isolated two root causes: a batch of goods-in-transit invoiced on the 30th that the receiving branch had not accrued at month-end, plus one supplier credit note posted to an operating expense account instead of the intercompany clearing account. I shared the reconciled breakdown with both branch controllers, documented the supporting shipping notes, and posted the cut-off accrual and reclassification entry with controller sign-off.\n\nResult: Both ledgers balanced to zero ahead of the deadline, auditors signed off without adjustments, and we implemented a mandatory Day-2 intercompany cutoff checklist that prevented recurring variances.',
+    redFlags: [
+      'Plugging or writing off an unexplained variance into miscellaneous expense just to close',
+      'Waiting until the last hour to escalate cross-entity discrepancies',
+      'Blaming another branch without building a repeatable reconciliation check'
+    ]
   }
 ];
 
@@ -347,6 +494,142 @@ export const PRESET_QUIZZES: { id: string; title: string; category: string; desc
         ],
         correctIndex: 1,
         explanation: 'Asking about upcoming team bottlenecks and business impact positions you as an active problem-solver and partner, signaling senior mindset.'
+      }
+    ]
+  },
+  {
+    id: 'accounting-ifrs',
+    title: 'Financial Accounting, IFRS & Consolidation',
+    category: 'Accounting & Finance',
+    description: 'Assess month-end closing, accrual cut-off, intercompany eliminations, and IAS 7 cash flow mastery.',
+    questions: [
+      {
+        id: 1,
+        question: 'During group consolidation under IFRS, Subsidiary A sells inventory to Subsidiary B at a 25% markup, and 40% of that inventory remains unsold at year-end. What consolidation adjustment is required?',
+        options: [
+          'No adjustment is needed because both subsidiaries are separate legal entities.',
+          'Eliminate 100% of the intercompany revenue/COGS AND eliminate the unrealized profit embedded in the 40% closing inventory.',
+          'Eliminate only 40% of intercompany revenue and leave inventory at transfer price.',
+          'Capitalize the markup as Group Goodwill.'
+        ],
+        correctIndex: 1,
+        explanation: 'Under IFRS 10, intra-group sales and cost of sales are eliminated in full, and unrealized profit sitting in unsold closing inventory (40% share of the profit margin) must be eliminated so group inventory is stated at original cost.'
+      },
+      {
+        id: 2,
+        question: 'Under IAS 7 (Indirect Method), how should a $50,000 increase in Accounts Receivable during the period be treated in Operating Cash Flow?',
+        options: [
+          'Added (+$50,000) to Net Income.',
+          'Subtracted (-$50,000) from Net Income because revenue was recorded without yet collecting cash.',
+          'Classified under Investing Cash Flows.',
+          'Ignored unless bad debt is confirmed.'
+        ],
+        correctIndex: 1,
+        explanation: 'An increase in Accounts Receivable means credit sales included in net profit have not yet been collected in cash, so it is deducted when reconciling Net Income to Operating Cash Flow.'
+      },
+      {
+        id: 3,
+        question: 'A company receives goods on December 29 (GRN dated Dec 29), while the supplier invoice arrives on January 4. Under accrual accounting for December close, what entry is required?',
+        options: [
+          'Record nothing in December and wait until the invoice arrives in January.',
+          'Debit Inventory / Expense and Credit Accrued Expenses (GRNI) in December, then reverse upon booking the invoice in January.',
+          'Debit Accounts Receivable and Credit Deferred Revenue.',
+          'Debit Cash and Credit Accounts Payable in December.'
+        ],
+        correctIndex: 1,
+        explanation: 'Proper period cut-off requires recognizing Goods Received Not Invoiced (GRNI) in December so inventory/expenses and liabilities are accurately matched to the period.'
+      },
+      {
+        id: 4,
+        question: 'Which balance sheet substantiation item represents the highest audit risk if left uninvestigated across consecutive month-end closes?',
+        options: [
+          'Matching bank balance tied to a confirmed statement.',
+          'An unexplained debit balance sitting in a Suspense / Clearing account.',
+          'Monthly straight-line depreciation recorded per approved asset register.',
+          'Scheduled amortization of annual software insurance prepaid.'
+        ],
+        correctIndex: 1,
+        explanation: 'Unclear suspense or clearing accounts often hide misclassified expenses, unrecorded liabilities, or cut-off errors and are immediate red flags during statutory audits.'
+      },
+      {
+        id: 5,
+        question: 'Which statement accurately describes a Fixed Asset revaluation increase above historical cost under IAS 16 (Revaluation Model)?',
+        options: [
+          'It is always credited directly to Profit & Loss Revenue.',
+          'It is recognized in Other Comprehensive Income (Revaluation Surplus), unless reversing a prior revaluation decrease recognized in P&L.',
+          'It reduces Accumulated Depreciation without affecting Equity.',
+          'It must be amortized over 12 months into Cash Flow from Financing.'
+        ],
+        correctIndex: 1,
+        explanation: 'Under IAS 16, upward revaluations are credited to Other Comprehensive Income (Revaluation Reserve) unless they reverse a previous impairment/revaluation loss on the same asset charged to P&L.'
+      }
+    ]
+  },
+  {
+    id: 'uae-tax-audit',
+    title: 'UAE VAT, Corporate Tax & Audit Readiness',
+    category: 'Taxation & Audit',
+    description: 'Test UAE VAT recovery rules, Reverse Charge Mechanism, Corporate Tax adjustments, Transfer Pricing, and internal controls.',
+    questions: [
+      {
+        id: 1,
+        question: 'Under UAE VAT Law, what is the critical difference between a Zero-Rated (0%) supply and an Exempt supply for a VAT-registered business?',
+        options: [
+          'There is no difference; neither recovers input VAT.',
+          'Input VAT incurred on costs directly attributable to Zero-Rated supplies is recoverable, whereas input VAT attributable to Exempt supplies is generally blocked.',
+          'Exempt supplies charge 5% VAT while Zero-Rated supplies charge 0%.',
+          'Zero-Rated supplies never appear on the FTA VAT return.'
+        ],
+        correctIndex: 1,
+        explanation: 'Zero-rated supplies are taxable supplies at 0%, allowing full input tax recovery on related business expenses. Exempt supplies do not permit input VAT recovery.'
+      },
+      {
+        id: 2,
+        question: 'A UAE VAT-registered company purchases cloud software services from a US vendor outside the UAE. How should this be accounted for on the UAE VAT return?',
+        options: [
+          'Ignore it because the vendor is outside the UAE.',
+          'Apply the Reverse Charge Mechanism (RCM): report output VAT and claim corresponding recoverable input VAT (subject to recovery rules) in the same return.',
+          'Wait for the US vendor to register with the UAE FTA.',
+          'Record it as an Exempt local purchase.'
+        ],
+        correctIndex: 1,
+        explanation: 'Imported services from non-resident suppliers are subject to the Reverse Charge Mechanism, where the UAE recipient self-accounts for output VAT and claims eligible input VAT simultaneously.'
+      },
+      {
+        id: 3,
+        question: 'Under UAE Corporate Tax (Federal Decree-Law No. 47), what is the standard statutory tax rate on taxable income exceeding AED 375,000 (for non-Qualifying Free Zone income)?',
+        options: [
+          '5%',
+          '9%',
+          '15%',
+          '21%'
+        ],
+        correctIndex: 1,
+        explanation: 'UAE Corporate Tax applies at 0% on taxable income up to AED 375,000 and 9% on taxable income exceeding AED 375,000.'
+      },
+      {
+        id: 4,
+        question: 'Which principle governs related-party and connected-person transactions under UAE Corporate Tax Transfer Pricing rules?',
+        options: [
+          'Historical Cost Principle',
+          'Arm’s Length Principle (pricing comparable to independent third parties)',
+          'Cash Basis Allocation',
+          'Zero-Markup Mandatory Rule'
+        ],
+        correctIndex: 1,
+        explanation: 'Transfer Pricing rules require transactions between Related Parties to satisfy the Arm’s Length Principle, matching terms independent parties would agree under comparable circumstances.'
+      },
+      {
+        id: 5,
+        question: 'In Accounts Payable internal controls, what does a "3-way match" compare before releasing vendor payment?',
+        options: [
+          'Bank Statement, Sales Invoice, and Trial Balance',
+          'Purchase Order (PO), Goods Receipt Note (GRN), and Vendor Invoice',
+          'Payroll Register, Tax Return, and Budget Forecast',
+          'Balance Sheet, Cash Flow, and Equity Statement'
+        ],
+        correctIndex: 1,
+        explanation: 'A 3-way match verifies that quantities, prices, and terms agree across the approved Purchase Order, physical Goods Receipt Note, and Vendor Invoice, preventing duplicate or fraudulent disbursements.'
       }
     ]
   }

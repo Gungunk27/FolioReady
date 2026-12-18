@@ -370,6 +370,29 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Soft Skills (comma-separated)</label>
+              <CommaTagsInput
+                items={profile.skills?.soft || []}
+                onChange={(soft) =>
+                  setProfile({
+                    ...profile,
+                    skills: { ...profile.skills, soft },
+                  })
+                }
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1">Portfolio / Website URL</label>
+              <input
+                type="text"
+                value={profile.portfolioUrl || ''}
+                onChange={(e) => setProfile({ ...profile, portfolioUrl: e.target.value })}
+                placeholder="https://yoursite.com"
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+              />
+            </div>
             <div className="md:col-span-2 lg:col-span-3">
               <label className="block text-xs font-semibold text-slate-400 mb-1">Summary / Bio</label>
               <textarea
@@ -379,6 +402,85 @@ export const PortfolioStudio: React.FC<PortfolioStudioProps> = ({
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
               />
             </div>
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-300">
+                Projects ({(profile.projects || []).length})
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setProfile({
+                    ...profile,
+                    projects: [
+                      ...(profile.projects || []),
+                      { title: '', description: '', tech: [], link: '', metrics: '' },
+                    ],
+                  })
+                }
+                className="px-2.5 py-1 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs font-semibold cursor-pointer"
+              >
+                + Add Project
+              </button>
+            </div>
+            {(profile.projects || []).length > 0 && (
+              <div className="space-y-2">
+                {(profile.projects || []).map((proj, pIdx) => (
+                  <div
+                    key={pIdx}
+                    className="grid grid-cols-1 md:grid-cols-12 gap-2 bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 items-center"
+                  >
+                    <input
+                      type="text"
+                      value={proj.title}
+                      placeholder="Project title"
+                      onChange={(e) => {
+                        const next = [...(profile.projects || [])];
+                        next[pIdx] = { ...next[pIdx], title: e.target.value };
+                        setProfile({ ...profile, projects: next });
+                      }}
+                      className="md:col-span-3 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={proj.link}
+                      placeholder="https://github.com/..."
+                      onChange={(e) => {
+                        const next = [...(profile.projects || [])];
+                        next[pIdx] = { ...next[pIdx], link: e.target.value };
+                        setProfile({ ...profile, projects: next });
+                      }}
+                      className="md:col-span-4 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={proj.description}
+                      placeholder="Short description"
+                      onChange={(e) => {
+                        const next = [...(profile.projects || [])];
+                        next[pIdx] = { ...next[pIdx], description: e.target.value };
+                        setProfile({ ...profile, projects: next });
+                      }}
+                      className="md:col-span-4 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProfile({
+                          ...profile,
+                          projects: (profile.projects || []).filter((_, i) => i !== pIdx),
+                        })
+                      }
+                      className="md:col-span-1 text-xs text-red-400 hover:text-red-300 font-semibold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800 text-xs text-slate-400">
