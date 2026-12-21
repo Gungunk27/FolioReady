@@ -4,6 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import { SidebarShell } from './components/Sidebar';
 import { AuthGate } from './components/AuthGate';
 import { ResumeDropZone } from './components/ResumeDropZone';
@@ -565,6 +566,8 @@ export default function App() {
           onClose={() => setShowPublicView(false)}
         />
       )}
+      
+      <Analytics />
     </>
   );
 }
